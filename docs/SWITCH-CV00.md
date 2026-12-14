@@ -23,3 +23,7 @@ Use the hub's current accessibility.md as normative guidance (https://github.com
 ## Status
 
 Fork and source audit complete. Independent build, semantic bridge, actual movement, turn completion and physical switch tests remain unverified. Do not represent this branch as a playable accessible edition.
+
+## Baseline verification procedure
+
+Fork owner reports Actions and Pages configured. A fresh PR commit triggers inherited CI; require the web job and all other CI jobs to pass. On merge, verify the main push CI and subsequent Pages workflow separately. Expected deployment path: https://southernadd-cmyk.github.io/civ2/ (not yet verified). If no checks appear, run CI manually from the Actions tab; do not interpret missing checks as success.
