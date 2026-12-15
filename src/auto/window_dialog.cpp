@@ -3851,6 +3851,41 @@ static int dialog_list_text_fits(uptr list,int index,size_t size)
 /* 005a5f34 auto */
 /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
 
+#ifdef __wasm__
+// Only the currently mirrored dialog may consume its queued switch selection.
+// Keep this on the engine's own stack; never re-enter WASM from JavaScript.
+static Dialog *switch_mirrored_dialog=nullptr;
+void switch_poll_active_dialog(ModalMenuWindow *window) {
+  Dialog *d=switch_mirrored_dialog;
+  if(!d || dialog_state.active!=d || !d->surf_wnd ||
+     &d->surf_wnd->window!=window || (d->style_flags&0x400)) return;
+  int selected=host_switch_dialog_poll();
+  if(selected<0)return;
+  int ok=-1,cancel=-1;
+  for(int b=0;b<(int)d->std_button_count;++b) {
+    if(d->buttons[b].kind==DLG_BUTTON_OK)ok=b;
+    if(d->buttons[b].kind==DLG_BUTTON_CANCEL)cancel=b;
+  }
+  if(selected==41 && cancel>=0)dialog_on_button_click(100+cancel);
+  else if(selected>=0 && selected<40 && !d->option_count && (d->style_flags&0x20000) && ok>=0) {
+    DialogSprite *sprite=d->sprite_list;
+    for(int i=0;sprite && i<selected;++i)sprite=sprite->next;
+    if(sprite) {
+      d->selected_sprite=sprite;
+      dialog_on_button_click(100+ok);
+    }
+  }
+  else if(selected==40 && !d->option_count && ok>=0 && !(d->style_flags&0x20000))dialog_on_button_click(100+ok);
+  else if(selected>=0 && selected<(int)d->option_count && d->radio_group && ok>=0) {
+    DialogOption *opt=d->option_at(selected);
+    if(opt && !(opt->flags&1)) {
+      ((RadioGroup *)d->radio_group)->set_selected(selected);
+      dialog_on_button_click(100+ok);
+    }
+  }
+}
+#endif
+
 u32 Dialog::run_modal(char *out_text,int timeout_secs)
 
 {
@@ -3893,21 +3928,28 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         // Keep the normal modal loop and button callbacks, including cancel semantics.
 #ifdef __wasm__
         bool mirrored=false;
+        Dialog *previous_mirror=switch_mirrored_dialog;
         int ok=-1,cancel=-1;
-        if (game.multiplayer==0 && !(style_flags & (4|0x1000|0x20000)) &&
-            (!option_count || radio_group) && option_count<=40) {
+        if (game.multiplayer==0 && !(style_flags & (4|0x1000)) &&
+            (!option_count || radio_group) && option_count<=40 &&
+            (!(style_flags&0x20000) || (!option_count && sprite_count>0 && sprite_count<=40 && !on_sprite_click))) {
           for(int b=0;b<(int)std_button_count;++b) {
             if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
             if(buttons[b].kind==DLG_BUTTON_CANCEL) cancel=b;
           }
           if(ok>=0 && host_switch_dialog_begin(title_text?(const char *)title_text:"Game message")) {
             mirrored=true;
+            switch_mirrored_dialog=this;
             for(DialogLine *line=line_list;line;line=line->next)
               if(line->text) host_switch_dialog_text((const char *)line->text);
             int index=0;
             for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
               if(!(opt->flags&1)) host_switch_dialog_choice(index,(const char *)opt->text);
-            if(!option_count) {
+            if(!option_count && (style_flags&0x20000)) {
+              int i=0;
+              for(DialogSprite *sprite=sprite_list;sprite && i<40;sprite=sprite->next,++i)
+                host_switch_dialog_choice(i,sprite->label?sprite->label:"Picture");
+            } else if(!option_count) {
               if(edit_count && edit_controls) {
                 host_switch_dialog_text("Use the displayed default values without typing.");
                 host_switch_dialog_choice(40,"Accept default values");
@@ -3920,24 +3962,16 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         surf_wnd->window.run_modal_loop();
         while ((style_flags & 0x400) == 0) {
 #ifdef __wasm__
-          if(mirrored && dialog_state.active==this) {
-            int selected=host_switch_dialog_poll();
-            if(selected==41 && cancel>=0) dialog_on_button_click(100+cancel);
-            else if(selected==40 && !option_count) dialog_on_button_click(100+ok);
-            else if(selected>=0 && selected<(int)option_count && radio_group) {
-              DialogOption *opt=option_at(selected);
-              if(opt && !(opt->flags&1)) {
-                ((RadioGroup *)radio_group)->set_selected(selected);
-                dialog_on_button_click(100+ok);
-              }
-            }
-            if(style_flags&0x400) break;
-          }
+          if(mirrored) switch_poll_active_dialog(&surf_wnd->window);
+          if(style_flags&0x400) break;
 #endif
           win_dispatch_one_message();
         }
 #ifdef __wasm__
-        if(mirrored) host_switch_dialog_end();
+        if(mirrored) {
+          switch_mirrored_dialog=previous_mirror;
+          host_switch_dialog_end();
+        }
 #endif
       }
       else {
