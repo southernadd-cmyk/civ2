@@ -5,6 +5,8 @@
 
 import {MemFS} from './wasi.js';
 import {runGame, smallScreen} from './host.js';
+import {installSwitch} from './switch.js';
+installSwitch();
 import {openStore} from './store.js';
 import {unzip, unzipBlob} from './zip.js';
 import {exportSaves, importSaves} from './saves.js';
