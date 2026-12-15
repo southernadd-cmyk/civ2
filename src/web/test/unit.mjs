@@ -17,6 +17,23 @@ assert.ok(Object.isFrozen(snapshot) && Object.isFrozen(snapshot.unit));
 assert.equal(makeSwitchSnapshot(2, 0, 4, 0, 42, 2, 10, 12, 1, 3, -1).unit, null);
 assert.equal(makeSwitchSnapshot(3, 2, 5, -1, 0, -1, -1, -1, -1, 0, -1).phase, 'player-input');
 
+// Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
+import {Scan, defaults, preferences, tileLabel} from '../switch.js';
+const scanner = new Scan();
+const manual = preferences(defaults,{autoScan:false});
+assert.equal(scanner.press('Enter',0,manual,2),null);
+scanner.press('Space',0,manual,2); assert.equal(scanner.index,0);
+scanner.press('Space',10,manual,2); assert.equal(scanner.index,0);
+assert.equal(scanner.press('Enter',100,manual,2),0);
+scanner.press('Space',100,manual,2); assert.equal(scanner.index,1);
+scanner.press('Space',200,manual,2); assert.equal(scanner.index,-1);
+scanner.reset(); scanner.press('Space',0,defaults,2); assert.equal(scanner.brake,true); assert.equal(scanner.index,-1);
+scanner.reset(); const park=preferences(defaults,{parking:'auto',loopsBeforeParking:1});
+scanner.step(1,park);scanner.step(1,park);assert.equal(scanner.parked,true);
+assert.equal(scanner.press('Enter',100,park,1),null);assert.equal(scanner.parked,false);
+assert.equal(tileLabel({x:1,y:1,terrain:-1,river:false}),'Tile 1, 1: Unexplored');
+assert.equal(tileLabel({x:1,y:1,terrain:3,river:true}),'Tile 1, 1: Forest, river');
+
 // keys
 assert.equal(vkOf({code: 'KeyA', key: 'a'}), 0x41);
 assert.equal(vkOf({code: 'KeyQ', key: 'a'}), 0x41);          // AZERTY: the letter typed
