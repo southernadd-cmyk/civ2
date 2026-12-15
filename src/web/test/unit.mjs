@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting, tutorialLessons} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -323,3 +323,7 @@ assert.deepEqual(empireMetrics({gold:42,cityCount:2,population:5,military:3,scie
 assert.equal(cycleSetting(5000,[1000,2000,3000,4000,5000]),1000);
 assert.equal(cycleSetting(false,[false,true]),true);
 assert.equal(cycleSetting('unknown',['off','chosen','auto']),'off');
+
+assert.equal(tutorialLessons.length,7);
+assert.equal(tutorialLessons[1].title,'Practice scanning');
+assert.ok(tutorialLessons.every(l=>l.title&&l.text&&l.tip));
