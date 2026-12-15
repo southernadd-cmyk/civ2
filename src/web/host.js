@@ -461,7 +461,23 @@ export async function runGame(opts) {
     const net = makeNet(opts.relay, globalThis.WebSocket, opts.onRelayUnreachable);
 
     // -- the module's imports
+    // Opt-in read-only diagnostic. No synchronous callbacks or WASM re-entry.
+    const switchEnabled = new URLSearchParams(window.location.search).get('switch') === '1';
+    let switchGeneration = 0;
+    let switchSnapshot = null;
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchState', {
+            configurable: true, get: () => switchSnapshot
+        });
     const host = {
+        host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
+            if (!switchEnabled) return;
+            switchSnapshot = Object.freeze({
+                generation: ++switchGeneration, turn,
+                phase: phase === 1 ? 'unit-input' : phase === 2 ? 'player-input' : 'busy',
+                unit: phase === 1 ? Object.freeze({slot, id, type, x, y, owner, movesUsed, orders}) : null
+            });
+        },
         host_init: () => 1,
         host_quit: () => {},
         host_base_path: (buf, size) => {
