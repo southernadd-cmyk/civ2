@@ -22,6 +22,7 @@ export class Scan {
 const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','Tundra','Glacier','Swamp','Jungle','Ocean'];
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
+export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
@@ -34,14 +35,14 @@ export function installSwitch() {
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(origin===location.origin)parent.postMessage({action:'focusBackButton'},origin);else if(origin===parent.location.origin)parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.href=location.pathname;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
-    let page=0, menu='orders', unitKey='';
+    let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders';
     function sendCommand(s,cmd){if(window.civ2SwitchCommand?.(s.generation,cmd))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         let list=[],key='';
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
-        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
+        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
                 if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
@@ -49,6 +50,12 @@ export function installSwitch() {
                     list=[{label:'Move unit',run:()=>{menu='move';page=0;signature='';refresh();}},
                         ...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)})),
                         {label:'Inspect tiles',run:()=>{menu='inspect';page=0;signature='';refresh();}}];
+                    if(window.civ2SwitchCanFound)list.push({label:'Found city (uses settler)',run:()=>{menu='confirm-found';signature='';refresh();}});
+                    if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
+                }else if(menu==='confirm-found'){
+                    list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
+                }else if(menu==='cities'||menu==='city-detail'){
+                    list=[];
                 }else if(menu==='move'){
                     list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move '+label,run:()=>sendCommand(s,page*4+i+1)}));
                     list.push({label:'Other directions',run:()=>{page=1-page;signature='';refresh();}},
@@ -63,7 +70,19 @@ export function installSwitch() {
             }else if(s?.phase==='player-input'){
                 key='player:'+s.turn;
                 list=[{label:'End turn',run:()=>sendCommand(s,12)}];
+                if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
             }else{unitKey='';menu='orders';page=0;}
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
+                const city=cities.find(c=>c.id===selectedCity);
+                if(menu==='city-detail'&&city){
+                    list=[{label:citySummary(city),run:()=>say(citySummary(city))},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
+                }else{
+                    menu='cities';const count=Math.max(1,Math.ceil(cities.length/4));cityPage=Math.min(cityPage,count-1);
+                    list=cities.slice(cityPage*4,cityPage*4+4).map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';signature='';refresh();}}));
+                    if(count>1)list.push({label:'Next cities',run:()=>{cityPage=(cityPage+1)%count;signature='';refresh();}});
+                    list.push({label:'Back to orders',run:()=>{menu=cityReturn;signature='';refresh();}});
+                }
+            }
         }
         if(!d)list.push({label:'Exit switch mode',run:exit});
         key+=':'+menu+':'+page+':'+list.map(c=>c.label).join('|');
