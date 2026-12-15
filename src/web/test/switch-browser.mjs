@@ -74,7 +74,8 @@ try{
    [/Game Rules/i,/Standard Rules/i],
    [/Gender/i,/^Male$/i],
    [/Your Tribe/i,/Romans?/i],
-   [/Type In Your Name/i,/Accept default values/i]
+   [/Type In Your Name/i,/Accept default values/i],
+   [/Choose Your City Style/i,/Classical Forum/i]
  ];
  const seen=new Set();
  for(let step=0;step<30;step++){
@@ -108,5 +109,6 @@ try{
  await fit();await shot('first-turn');
  assert.ok(seen.has('OpenCiv2'));
  assert.ok(seen.has('Your Tribe'));
+ assert.ok(seen.has('Choose Your City Style'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
 }finally{if(b)await b.close();server.close();work.remove();}
