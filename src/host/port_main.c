@@ -170,6 +170,12 @@ void HOST(switch_production)(Host *h,u32 city,u32 item,u32 name,u32 cost,u32 ret
 { (void)h;(void)city;(void)item;(void)name;(void)cost;(void)retained; }
 void HOST(switch_research)(Host *h,u32 advance,u32 name,u32 current,u32 progress,u32 cost)
 { (void)h;(void)advance;(void)name;(void)current;(void)progress;(void)cost; }
+void HOST(switch_health)(Host *h,u32 name,u32 hp,u32 max_hp,u32 moves)
+{ (void)h;(void)name;(void)hp;(void)max_hp;(void)moves; }
+void HOST(switch_turn)(Host *h,u32 turn,u32 human)
+{ (void)h;(void)turn;(void)human; }
+void HOST(switch_battle)(Host *h,u32 attacking,u32 won,u32 name,u32 x,u32 y)
+{ (void)h;(void)attacking;(void)won;(void)name;(void)x;(void)y; }
 void HOST(switch_found)(Host *h, u32 available)
 { (void)h; (void)available; }
 u32 HOST(switch_command)(Host *h, u32 phase, u32 turn, u32 slot, u32 id, u32 x, u32 y)
