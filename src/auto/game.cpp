@@ -62,6 +62,32 @@ static void switch_research_options() {
     host_switch_research(a,name,a==current,civs[civ].research_progress,civ_research_cost(civ));
   }
 }
+extern "C" __attribute__((import_module("host"),import_name("host_switch_empire")))
+void host_switch_empire(const char *name,const char *government,int year,int gold,
+ int city_count,int population,int units_count,int military,int attack,int defense,
+ int tax,int science,int trade,int tax_rate,int science_rate,int advances_count);
+static void switch_empire() {
+  int owner=*(i8 *)&human_civ;
+  if(owner<1 || owner>7 || game.multiplayer!=0) return;
+  const Civ &c=civs[owner];
+  int city_count=0, tax=0, science=0, trade=0, units_count=0,military=0,attack=0,defense=0;
+  for(int i=0;i<game.num_cities && i<255;++i) {
+    if(!cities[i].id || cities[i].owner!=owner) continue;
+    ++city_count; tax+=cities[i].tax; science+=cities[i].science; trade+=cities[i].trade;
+  }
+  for(int i=0;i<game.num_units && i<2048;++i) {
+    if(!units[i].id || units[i].owner!=owner || units[i].type>=UNIT_TYPE_COUNT) continue;
+    ++units_count;
+    const UnitType &t=unit_types[units[i].type];
+    if(t.role<ROLE_SETTLE) ++military;
+    attack+=t.attack; defense+=t.defense;
+  }
+  char gov[1024]={0};
+  if(c.government<7) str_append_string_id(gov,government_names[c.government]);
+  host_switch_empire(civ_name_plural(owner),gov,game.year,c.gold,city_count,
+    city_count?civ_total_population(owner):0,units_count,military,attack,defense,
+    tax,science,trade,c.tax_rate*10,c.science_rate*10,c.num_advances);
+}
 static void switch_cities() {
   int owner=*(i8 *)&human_civ;
   for (int i=0; i<game.num_cities && i<255; ++i) {
@@ -169,6 +195,7 @@ static void switch_state(int phase) {
     host_switch_found(switch_can_found(slot));
     switch_cities();
     switch_research_options();
+    switch_empire();
     // Only describe terrain at the player's own unit and nearby discovered tiles.
     for (int dy = -2; dy <= 2; ++dy) {
       for (int dx = -2; dx <= 2; ++dx) {
@@ -184,7 +211,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) { switch_cities(); switch_research_options(); }
+    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); }
   }
 }
 #else
