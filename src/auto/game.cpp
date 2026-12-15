@@ -27,6 +27,41 @@ static bool switch_can_found(int slot) {
   }
   return true;
 }
+extern "C" __attribute__((import_module("host"), import_name("host_switch_production")))
+void host_switch_production(int city, int item, const char *name, int cost, int retained);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_research")))
+void host_switch_research(int advance, const char *name, int current, int progress, int cost);
+static bool switch_buildable(int city,int item) {
+  if (city<0 || city>=game.num_cities || city>=255 || !cities[city].id ||
+      cities[city].owner!=*(i8 *)&human_civ) return false;
+  int civ=cities[city].owner;
+  if (item>=0 && item<UNIT_TYPE_COUNT) return civ_can_build_unit(civ,city,item)!=0;
+  if (item<0 && item>-IMP_COUNT) return city_can_build_improvement(civ,city,-item)!=0;
+  return false;
+}
+static bool switch_researchable(int civ,int target) {
+  if (target<0 || target>=ADV_COUNT) return false;
+  int count=0;
+  for (int a=0;a<ADV_COUNT;++a) {
+    if (!civ_can_research_advance(civ,a) || (advances[a].preq[0]==-2 && advances[a].preq[1]==-2)) continue;
+    if (count && game.difficulty!=DIFF_CHIEFTAIN && !(game.game_flags & GAME_SCENARIO) &&
+        ((int)(a-(uint)civs[civ].num_advances)%3)==0) continue;
+    if (a==target) return true;
+    ++count;
+  }
+  return false;
+}
+static void switch_research_options() {
+  int civ=*(i8 *)&human_civ;
+  if (civ<1 || civ>7) return;
+  int current=civs[civ].researching;
+  char name[1024];
+  for(int a=0;a<ADV_COUNT;++a) {
+    if(a!=current && !switch_researchable(civ,a)) continue;
+    name[0]=0; str_append_string_id(name,advances[a].name);
+    host_switch_research(a,name,a==current,civs[civ].research_progress,civ_research_cost(civ));
+  }
+}
 static void switch_cities() {
   int owner=*(i8 *)&human_civ;
   for (int i=0; i<game.num_cities && i<255; ++i) {
@@ -34,11 +69,35 @@ static void switch_cities() {
     if (!c.id || c.owner!=owner) continue;
     host_switch_city(i,c.id,c.name,c.x,c.y,c.size,c.food_box,c.shield_box,
                      c.trade,c.science,c.tax,c.building);
+    char name[1024];
+    for(int item=1-IMP_COUNT;item<UNIT_TYPE_COUNT;++item) {
+      if(item!=c.building && !switch_buildable(i,item)) continue;
+      name[0]=0;
+      str_append_string_id(name,item<0?improvements[-item].name:unit_types[item].name);
+      host_switch_production(i,item,name,(item<0?improvements[-item].cost:unit_types[item].cost)*10,city_shields_after_change(i,item));
+    }
   }
 }
 static void switch_state(int phase);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
+static bool switch_economy(int cmd) {
+  // Encoded production request includes city slot; host validates snapshot id.
+  if(cmd>=1000 && cmd<1000+255*256) {
+    int city=(cmd-1000)/256, item=(cmd-1000)%256-100;
+    if(!switch_buildable(city,item)) return false;
+    if(cities[city].building!=item) { switch_state(0); city_set_production(city,item); city_recalc(city,0); }
+    return true;
+  }
+  if(cmd>=70000 && cmd<70000+ADV_COUNT) {
+    int civ=*(i8 *)&human_civ, a=cmd-70000;
+    if(civ<1 || civ>7 || !switch_researchable(civ,a)) return false;
+    switch_state(0);
+    civs[civ].researching=(i16)a;
+    return true;
+  }
+  return false;
+}
 static bool switch_command(int phase) {
   // This runs on the engine's own stack, outside the message dispatcher.
   // Only the local single-player human turn may accept commands.
@@ -47,7 +106,9 @@ static bool switch_command(int phase) {
   int slot = game.active_unit;
   if (phase == 2) {
     int cmd = host_switch_command(phase,game.turn,-1,0,-1,-1);
-    if (cmd != 12 || moving_units_mode != 0) return false;
+    if (moving_units_mode != 0) return false;
+    if(cmd>=1000) return switch_economy(cmd);
+    if (cmd != 12) return false;
     // The normal wait loop exits when its blink flag is cleared.
     blink.unit_active = 0;
     return true;
@@ -59,6 +120,7 @@ static bool switch_command(int phase) {
       (units[slot].flags & UNITF_AUTOMATED)) return false;
   const Unit &u = units[slot];
   int cmd = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  if(cmd>=1000) return switch_economy(cmd);
   if (cmd >= 1 && cmd <= 8) {
     // Compass commands use the engine's own staggered-grid direction tables.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
@@ -99,6 +161,7 @@ static void switch_state(int phase) {
                       u.x, u.y, u.owner, u.moves_used, u.orders);
     host_switch_found(switch_can_found(slot));
     switch_cities();
+    switch_research_options();
     // Only describe terrain at the player's own unit and nearby discovered tiles.
     for (int dy = -2; dy <= 2; ++dy) {
       for (int dx = -2; dx <= 2; ++dx) {
@@ -114,7 +177,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) switch_cities();
+    if (phase==2) { switch_cities(); switch_research_options(); }
   }
 }
 #else
