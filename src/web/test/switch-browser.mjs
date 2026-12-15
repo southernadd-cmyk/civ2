@@ -124,6 +124,35 @@ try{
    }
    throw Error('Choice pagination exhausted: '+pattern);
  }
+ // Native tutorial messages can arrive at any point between commands.
+ async function settleGameplay(condition,timeout=30000){
+   for(let i=0;i<24;i++){
+     await wait('('+condition+') || !!window.civ2SwitchDialog',timeout);
+     const dialog=await evaluate('window.civ2SwitchDialog');
+     if(!dialog){
+       if(await evaluate(condition))return;
+       continue;
+     }
+     console.log('Gameplay dialog:',dialog.title,JSON.stringify(dialog.choices));
+     if(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue')){
+       await chooseAcrossPages(/^Continue$/);
+     }else if(/Which discovery should/i.test(dialog.title)){
+       const target=dialog.choices.find(c=>/^Alphabet$/i.test(c.label))||
+         dialog.choices.find(c=>c.index>=0&&c.index<40);
+       assert.ok(target,'No available research choice');
+       for(let page=0;page<20;page++){
+         const visible=await labels();
+         if(visible.includes(target.label)){await select({test:l=>l===target.label});break;}
+         if(visible.some(l=>/^Next choices/.test(l)))await select(/^Next choices/);
+         else if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+         else throw Error('Research choice unreachable: '+target.label);
+         if(page===19)throw Error('Research pagination exhausted');
+       }
+     }else throw Error('Unexpected gameplay dialog: '+JSON.stringify(dialog));
+     await wait('window.civ2SwitchDialog?.id!=='+dialog.id,timeout);
+   }
+   throw Error('Gameplay dialog limit reached: '+condition);
+ }
  const start=await state();
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
  assert.equal(start.phase,'unit-input');
@@ -175,7 +204,7 @@ try{
    if((await labels()).includes('Move or attack'))await select(/^Move or attack$/);
  }
  assert.ok(moved,'No movement to a revealed land tile was verified');
- await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',30000);
+ await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
  await fit();await shot('unit-moved');
  // Locate a settler capable of founding a city using the ordinary Wait
  // command; never alter engine state directly or inject commands.
@@ -183,7 +212,7 @@ try{
    if(await evaluate('window.civ2SwitchCanFound'))break;
    if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
    await chooseAcrossPages(/^Wait for later$/);
-   await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',15000);
+   await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
  }
  assert.ok(await evaluate('window.civ2SwitchCanFound'),'No eligible active settler');
  const beforeCities=await evaluate('window.civ2SwitchCities');
@@ -197,17 +226,7 @@ try{
  // messages before the next human snapshot. Acknowledge only known tutorials,
  // using the scanner, and still require the real city at the founding site.
  const cityExists='window.civ2SwitchCities?.some(c=>c.x==='+site.x+' && c.y==='+site.y+')';
- for(let i=0;i<16;i++){
-   await wait('('+cityExists+') || !!window.civ2SwitchDialog',30000);
-   if(await evaluate(cityExists))break;
-   const dialog=await evaluate('window.civ2SwitchDialog');
-   assert.ok(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'),
-     'Unexpected post-founding dialog: '+JSON.stringify(dialog));
-   console.log('Post-founding tutorial:',dialog.title);
-   await select(/^Continue$/);
-   await wait('window.civ2SwitchDialog?.id!=='+dialog.id,30000);
- }
- await wait(cityExists,30000);
+ await settleGameplay(cityExists);
  const cities=await evaluate('window.civ2SwitchCities');
  assert.equal(cities.length,beforeCities.length+1);
  console.log('Verified actual movement and city creation:',cities);
