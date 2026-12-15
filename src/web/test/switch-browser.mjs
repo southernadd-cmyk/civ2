@@ -111,4 +111,81 @@ try{
  assert.ok(seen.has('Your Tribe'));
  assert.ok(seen.has('Choose Your City Style'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
+ // CVQA03: inspect actual revealed terrain, move to a known land tile,
+ // then found a city. Reads are observations only; all actions use keys.
+ const state=()=>evaluate('window.civ2SwitchState');
+ const labels=()=>evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
+ async function chooseAcrossPages(pattern){
+   for(let page=0;page<8;page++){
+     const visible=await labels();
+     if(visible.some(l=>pattern.test(l))){await select(pattern);return;}
+     if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+     else throw Error('Missing choice '+pattern+' in '+JSON.stringify(visible));
+   }
+   throw Error('Choice pagination exhausted: '+pattern);
+ }
+ const start=await state();
+ assert.equal(start.phase,'unit-input');
+ await select(/^Inspect terrain$/);
+ await wait('document.querySelector("#switch-choices")?.textContent.includes("Tile ")');
+ await fit();await shot('inspect-terrain');
+ await chooseAcrossPages(/^Back to orders$/);
+ await select(/^Move or attack$/);
+ const directions=['North','North-east','East','South-east','South','South-west','West','North-west'];
+ const offsets=[[0,-2],[1,-1],[2,0],[1,1],[0,2],[-1,1],[-2,0],[-1,-1]];
+ const tiles=await evaluate('window.civ2SwitchTiles');
+ const candidates=offsets.map(([dx,dy],i)=>({i,tile:tiles.find(t=>t.x===start.unit.x+dx&&t.y===start.unit.y+dy)}))
+   .filter(d=>d.tile&&d.tile.terrain>=0&&d.tile.terrain<10)
+   .sort((a,b)=>Number([4,5,8,9].includes(a.tile.terrain))-Number([4,5,8,9].includes(b.tile.terrain)));
+ assert.ok(candidates.length,'No revealed neighbouring land tile');
+ let moved=false;
+ for(const candidate of candidates){
+   const prefix=directions[candidate.i]+' — ';
+   let found=false;
+   for(let page=0;page<8;page++){
+     const visible=await labels();
+     if(visible.some(l=>l.startsWith(prefix))){
+       await select({test:l=>l.startsWith(prefix)});found=true;break;
+     }
+     if(visible.some(l=>/^Other directions/.test(l)))await select(/^Other directions/);
+     else if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+     else break;
+   }
+   assert.ok(found,'Direction not reachable: '+prefix);
+   // Movement can exhaust a unit and advance the active-unit cursor. A
+   // different cursor alone is not proof of a successful move.
+   try{
+     await wait('window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+
+       ' && window.civ2SwitchState.unit.x==='+candidate.tile.x+' && window.civ2SwitchState.unit.y==='+candidate.tile.y,3500);
+     moved=true;break;
+   }catch(e){
+     const now=await state();
+     if(now?.unit?.id!==start.unit.id)throw Error('Active unit changed before movement could be verified: '+JSON.stringify(now));
+     if((await labels()).includes('Move or attack'))await select(/^Move or attack$/);
+   }
+ }
+ assert.ok(moved,'No movement to a revealed land tile was verified');
+ await fit();await shot('unit-moved');
+ // Locate a settler capable of founding a city using the ordinary Wait
+ // command; never alter engine state directly or inject commands.
+ for(let i=0;i<8;i++){
+   if(await evaluate('window.civ2SwitchCanFound'))break;
+   if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
+   await chooseAcrossPages(/^Wait for later$/);
+   await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',15000);
+ }
+ assert.ok(await evaluate('window.civ2SwitchCanFound'),'No eligible active settler');
+ const beforeCities=await evaluate('window.civ2SwitchCities');
+ const site=(await state()).unit;
+ if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
+ await chooseAcrossPages(/^Found city$/);
+ await wait('document.querySelector("#switch-choices")?.textContent.includes("Found city with default name")');
+ await shot('found-city-confirmation');
+ await select(/^Found city with default name$/);
+ await wait('window.civ2SwitchCities?.some(c=>c.x==='+site.x+' && c.y==='+site.y+')',30000);
+ const cities=await evaluate('window.civ2SwitchCities');
+ assert.equal(cities.length,beforeCities.length+1);
+ console.log('Verified actual movement and city creation:',cities);
+ await shot('city-founded');
+
 }finally{if(b)await b.close();server.close();work.remove();}
