@@ -117,6 +117,7 @@ try{
  const labels=()=>evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
  async function chooseAcrossPages(pattern){
    for(let page=0;page<8;page++){
+     await wait('document.querySelector("#switch-choices button")');
      const visible=await labels();
      if(visible.some(l=>pattern.test(l))){await select(pattern);return;}
      if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
@@ -134,6 +135,12 @@ try{
        continue;
      }
      console.log('Gameplay dialog:',dialog.title,JSON.stringify(dialog.choices));
+     // The host publishes a dialog before the scanner's 100 ms refresh.
+     // Wait for a rendered choice belonging to this dialog, not a stale
+     // command list or an empty transitional panel.
+     const nativeLabels=JSON.stringify(dialog.choices.map(c=>c.label));
+     await wait('window.civ2SwitchDialog?.id==='+dialog.id+
+       ' && [...document.querySelectorAll("#switch-choices button")].some(b=>'+nativeLabels+'.includes(b.textContent))',timeout);
      if(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue')){
        await chooseAcrossPages(/^Continue$/);
      }else if(/Which discovery should/i.test(dialog.title)){
