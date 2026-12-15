@@ -162,6 +162,12 @@ void HOST(switch_state)(Host *h, u32 phase, u32 turn, u32 slot, u32 id,
 }
 void HOST(switch_tile)(Host *h, u32 x, u32 y, u32 terrain, u32 river)
 { (void)h; (void)x; (void)y; (void)terrain; (void)river; }
+void HOST(switch_city)(Host *h, u32 slot, u32 id, u32 name, u32 x, u32 y, u32 size,
+                       u32 food, u32 shields, u32 trade, u32 science, u32 tax, u32 building)
+{ (void)h; (void)slot; (void)id; (void)name; (void)x; (void)y; (void)size;
+  (void)food; (void)shields; (void)trade; (void)science; (void)tax; (void)building; }
+void HOST(switch_found)(Host *h, u32 available)
+{ (void)h; (void)available; }
 u32 HOST(switch_command)(Host *h, u32 phase, u32 turn, u32 slot, u32 id, u32 x, u32 y)
 { (void)h; (void)phase; (void)turn; (void)slot; (void)id; (void)x; (void)y; return 0; }
 u32 HOST(poll_event)(Host *h, u32 out)
