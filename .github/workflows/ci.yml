@@ -193,6 +193,8 @@ jobs:
           tools/toolchain/node/bin/node src/web/test/net.mjs
       - name: The start without the game (start.mjs)
         run: tools/toolchain/node/bin/node src/web/test/start.mjs
+      - name: Switch edition keyboard-only browser acceptance
+        run: tools/toolchain/node/bin/node src/web/test/switch-browser.mjs
       - name: The smoke test and HD graphics (smoke.mjs, hd.mjs; they skip without the game)
         run: |
           tools/toolchain/node/bin/node src/web/test/smoke.mjs
@@ -215,5 +217,6 @@ jobs:
           name: web-runs
           path: |
             run/web-start
+            run/web-switch
             run/web-parity
           retention-days: 7
