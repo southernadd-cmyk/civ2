@@ -8,6 +8,15 @@ export function preferences(p, patch) {
     return r;
 }
 export function cycleSetting(value,values){return values[(values.indexOf(value)+1)%values.length];}
+export const tutorialLessons=Object.freeze([
+    {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game pauses for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
+    {title:'Practice scanning',text:'In manual scanning, Space moves to the next choice. In automatic scanning, the highlight moves by itself; Space pauses or resumes if Space Brake is enabled. Enter selects a highlighted choice.',tip:'Select the practice choice to complete this exercise.'},
+    {title:'Found your first city',text:'Your starting settler can build a city on suitable land. Use Inspect terrain to find a site. Choose Unit orders, then Found city, and confirm the suggested name.',tip:'Found city only appears when the engine permits it.'},
+    {title:'Explore and defend',text:'Choose Move or attack, then a compass direction. Listen to the terrain description before selecting. Unknown tiles may contain surprises. Use Fortify to defend or Wait for later to postpone a unit.',tip:'The original game decides which moves are legal.'},
+    {title:'Manage your cities',text:'Open Empire management, then Your cities. Choose a city to review food, shields and trade. Change production to select what it should build next.',tip:'Food supports growth. Shields contribute to production.'},
+    {title:'Discover technology',text:'Open Empire management, then Research. Select an available advance and confirm it. Science output contributes to discoveries.',tip:'The science council shows progress in beakers.'},
+    {title:'Finish a turn',text:'After your units finish their orders, the End turn choice becomes available. Other civilizations take their turns before you act again.',tip:'Use Save or load from Empire management to keep your progress.'}
+]);
 export class Scan {
     constructor(){this.reset();}
     reset(){this.index=-1;this.loops=0;this.parked=false;this.brake=false;this.last={};}
@@ -52,7 +61,7 @@ export function installSwitch() {
     let speechDeadline=0;
     const standalone=parent===window;
     if(standalone){try{p=preferences(defaults,JSON.parse(localStorage.getItem('civ2-switch-settings')||'{}'));}catch{}}
-    let settingsPage='',settingsReturn='orders';
+    let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceDone=false;
     document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
     panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status"></div><div id="switch-choices"></div><footer id="sw-footer"></footer>';
@@ -71,6 +80,30 @@ export function installSwitch() {
     document.body.append(cityView);
     const settingsView=document.createElement('section');settingsView.id='sw-settings-view';
     document.body.append(settingsView);
+    const helpView=document.createElement('section');helpView.id='sw-help-view';
+    document.body.append(helpView);
+    let helpKey='';
+    function openHelp(){helpReturn=menu;helpPage=0;practiceDone=false;signature='';refresh();say(tutorialLessons[0].text);}
+    function helpChoices(){
+        const lesson=tutorialLessons[helpPage];
+        const go=i=>{helpPage=i;signature='';refresh();say(tutorialLessons[i].title+'. '+tutorialLessons[i].text);};
+        const result=[{label:'Read lesson',run:()=>say(lesson.title+'. '+lesson.text+' '+lesson.tip)}];
+        if(helpPage===1&&!practiceDone)result.push({label:'Practice: select me',run:()=>{practiceDone=true;signature='';refresh();say('Success! You selected a choice.');}});
+        else if(helpPage<tutorialLessons.length-1)result.push({label:'Next lesson',run:()=>go(helpPage+1)});
+        if(helpPage>0)result.push({label:'Previous lesson',run:()=>go(helpPage-1)});
+        result.push({label:helpPage===tutorialLessons.length-1?'Finish tutorial':'Exit tutorial',run:()=>{helpPage=-1;menu=helpReturn;signature='';refresh();}});
+        return result;
+    }
+    function renderHelp(){
+        const key=helpPage+':'+practiceDone;if(key===helpKey)return;helpKey=key;helpView.replaceChildren();
+        const lesson=tutorialLessons[helpPage];
+        const add=(tag,value,cls='')=>{const n=document.createElement(tag);n.textContent=value;n.className=cls;helpView.append(n);return n;};
+        add('header','FIELD GUIDE · '+(helpPage+1)+' / '+tutorialLessons.length);
+        add('h2',lesson.title);
+        add('p',lesson.text);
+        add('p',helpPage===1&&practiceDone?'Success! You selected a choice.':lesson.tip,'sw-help-tip');
+        add('footer','Practice does not change your game.');
+    }
     let settingsViewKey='';
     function renderSettingsView(active,save,confirm){
         const k=JSON.stringify([active,save,confirm,p,standalone]);if(k===settingsViewKey)return;settingsViewKey=k;
@@ -336,6 +369,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-setting-card strong{color:#ffe5a4;}.sw-setting-card small{font-size:.7em;}
 @media(max-width:760px) and (orientation:portrait){#sw-settings-view{inset:0 0 63dvh;padding:5px;gap:3px;font-size:12px;}#sw-settings-view h2{font-size:19px;}#sw-settings-view footer{display:none;}.sw-settings-grid{gap:3px;}}
 @media(max-height:440px) and (orientation:landscape){#sw-settings-view{padding:7px;gap:3px;font-size:14px;}#sw-settings-view h2{font-size:22px;}}
+#sw-help-view{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:8;box-sizing:border-box;padding:clamp(12px,3vw,40px);gap:clamp(6px,2vh,20px);grid-template-rows:auto auto minmax(0,1fr) auto auto;overflow:hidden;background:radial-gradient(ellipse at top,#4c5142,#192831 70%);color:#fff7df;font:600 clamp(16px,1.8vw,26px)/1.35 system-ui;}
+.sw-help-active #sw-help-view{display:grid;}
+#sw-help-view header{color:#f5ce7c;letter-spacing:.1em;font-size:.72em;}
+#sw-help-view h2{font:bold clamp(22px,3.5vw,46px)/1.1 Georgia,serif;margin:0;}
+#sw-help-view p{margin:0;overflow-wrap:anywhere;}
+#sw-help-view .sw-help-tip{font-size:.8em;padding:8px;border-left:3px solid #f5ce7c;background:#142229;}
+#sw-help-view footer{font-size:.65em;}
+@media(max-width:760px) and (orientation:portrait){#sw-help-view{inset:0 0 63dvh;padding:6px;gap:3px;font-size:12px;line-height:1.2;}#sw-help-view h2{font-size:19px;}#sw-help-view footer{display:none;}#sw-help-view .sw-help-tip{padding:3px;}}
+@media(max-height:440px) and (orientation:landscape){#sw-help-view{padding:8px;gap:4px;font-size:14px;}#sw-help-view h2{font-size:22px;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -375,13 +417,14 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             if(pages>1)list.push({label:'Next choices',run:()=>{dialogPage=(dialogPage+1)%pages;signature='';refresh();}});
             key+=':'+dialogPage;
         }
+        else if(helpPage>=0){key='help:'+helpPage+':'+practiceDone;list=helpChoices();}
         else if(settingsPage){key='settings:'+settingsPage;list=settingsChoices();}
         else if(launch){
             key='start';
             const labels={play:'Enter game — new or saved world','export-saves':'Export saved games','import-label':'Import saved games'};
             list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:labels[e.id]||e.textContent.trim(),run:()=>e.click()}));
             list.push({label:'Accessibility settings',run:()=>{settingsReturn='orders';settingsPage='main';signature='';refresh();}});
-            list.push({label:'How to play with switches',run:()=>say('Space advances the selection in manual mode or pauses automatic scanning. Enter selects the highlighted choice. After entering the game, choose a new world or load a saved game.')});
+            list.push({label:'Interactive tutorial',run:openHelp});
         }
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
@@ -421,7 +464,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='management';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
-                    list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}},{label:'Accessibility settings',run:()=>{settingsReturn='management';settingsPage='main';signature='';refresh();}},{label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
+                    list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}},{label:'Accessibility settings',run:()=>{settingsReturn='management';settingsPage='main';signature='';refresh();}},{label:'Tutorial and help',run:openHelp},{label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
@@ -467,7 +510,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             }
         }
         if(!d&&!nativeDialog&&menu==='unit-actions'&&battles.length)list.push({label:'Repeat last battle',run:()=>say(battleLabel(battles.at(-1)))});
-        if(!d&&!nativeDialog&&(launch||menu==='management'||!list.length))list.push({label:'Exit switch mode',run:exit});
+        if(!d&&!nativeDialog&&helpPage<0&&!settingsPage&&(launch||menu==='management'||!list.length))list.push({label:'Exit switch mode',run:exit});
         // Keep every choice reachable without squeezing a long menu onto the screen.
         const contextKey=key+':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
         if(contextKey!==displayKey){displayKey=contextKey;displayPage=0;}
@@ -499,7 +542,10 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const settingsActive=!d&&!nativeDialog&&(!!settingsPage||saveActive);
         document.documentElement.classList.toggle('sw-settings-active',settingsActive);
         if(settingsActive)renderSettingsView(settingsPage,saveActive,menu==='confirm-load');
-        const mapActive=!settingsActive&&!empireActive&&!researchActive&&!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
+        const helpActive=!d&&!nativeDialog&&helpPage>=0;
+        document.documentElement.classList.toggle('sw-help-active',helpActive);
+        if(helpActive)renderHelp();
+        const mapActive=!helpActive&&!settingsActive&&!empireActive&&!researchActive&&!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
         document.documentElement.classList.toggle('sw-map-active',mapActive);
         if(mapActive)renderMap(state.unit,window.civ2SwitchTiles||[],health);
         unitCard.classList.toggle('is-active',!!(mapActive&&health));
@@ -510,8 +556,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
-        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):settingsPage?'Accessibility settings':launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
