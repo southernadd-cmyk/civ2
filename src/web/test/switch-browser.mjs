@@ -125,6 +125,7 @@ try{
    throw Error('Choice pagination exhausted: '+pattern);
  }
  const start=await state();
+ const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
  assert.equal(start.phase,'unit-input');
  await select(/^Inspect terrain$/);
  await wait('document.querySelector("#switch-choices")?.textContent.includes("Tile ")');
@@ -152,19 +153,29 @@ try{
      else break;
    }
    assert.ok(found,'Direction not reachable: '+prefix);
-   // Movement can exhaust a unit and advance the active-unit cursor. A
-   // different cursor alone is not proof of a successful move.
-   try{
-     await wait('window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+
-       ' && window.civ2SwitchState.unit.x==='+candidate.tile.x+' && window.civ2SwitchState.unit.y==='+candidate.tile.y,3500);
-     moved=true;break;
-   }catch(e){
-     const now=await state();
-     if(now?.unit?.id!==start.unit.id)throw Error('Active unit changed before movement could be verified: '+JSON.stringify(now));
-     if((await labels()).includes('Move or attack'))await select(/^Move or attack$/);
+   // The engine reports actual post-move coordinates even when the
+   // movement allowance is exhausted and another unit becomes active.
+   const completed='window.civ2SwitchMoved?.serial>'+previousMove+
+     ' && window.civ2SwitchMoved.id==='+start.unit.id+
+     ' && window.civ2SwitchMoved.x==='+candidate.tile.x+
+     ' && window.civ2SwitchMoved.y==='+candidate.tile.y;
+   for(let retry=0;retry<8;retry++){
+     await wait('('+completed+') || !!window.civ2SwitchDialog || (window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+')',15000);
+     if(await evaluate(completed)){moved=true;break;}
+     const dialog=await evaluate('window.civ2SwitchDialog');
+     if(dialog){
+       assert.ok(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'),'Unexpected movement dialog '+JSON.stringify(dialog));
+       await select(/^Continue$/);
+       await wait('window.civ2SwitchDialog?.id!=='+dialog.id,15000);
+     }else await sleep(250);
    }
+   if(moved)break;
+   const now=await state();
+   assert.equal(now?.unit?.id,start.unit.id,'Active unit changed without a verified move');
+   if((await labels()).includes('Move or attack'))await select(/^Move or attack$/);
  }
  assert.ok(moved,'No movement to a revealed land tile was verified');
+ await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',30000);
  await fit();await shot('unit-moved');
  // Locate a settler capable of founding a city using the ordinary Wait
  // command; never alter engine state directly or inject commands.
