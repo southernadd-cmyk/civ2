@@ -25,6 +25,7 @@ export const compassOffsets=Object.freeze([[0,-2],[1,-1],[2,0],[1,1],[0,2],[-1,1
 export function compassTiles(unit,tiles){return compassOffsets.map(([dx,dy],i)=>({command:i+1,tile:tiles.find(t=>t.x===unit.x+dx&&t.y===unit.y+dy)||null}));}
 const terrainColors=['#bca56b','#9a9950','#56834e','#305e3d','#827b48','#888a85','#a5b4a3','#e0eaf0','#52766d','#245b43','#376a91'];
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
+export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
 export function researchLabel(r){return r.name+(r.current?', current research, '+r.progress+' of '+r.cost+' beakers':'');}
@@ -57,6 +58,45 @@ export function installSwitch() {
     mapView.id='sw-map';
     mapView.innerHTML='<header>LOCAL STRATEGIC MAP</header><div id="sw-map-grid"></div><footer id="sw-map-note"></footer>';
     document.body.append(mapView);
+    const cityView=document.createElement('section');
+    cityView.id='sw-city-view';
+    cityView.setAttribute('aria-label','City council');
+    document.body.append(cityView);
+    let cityViewKey='';
+    function renderCityView(city,cities,production,empire){
+        const current=city&&production.find(p=>p.city===city.slot&&p.item===city.building);
+        const dataKey=JSON.stringify([city,current,city?null:cities,empire?.name]);
+        if(dataKey===cityViewKey)return;
+        cityViewKey=dataKey;
+        cityView.replaceChildren();
+        const add=(tag,label,parent=cityView,cls='')=>{
+            const node=document.createElement(tag);node.textContent=label;node.className=cls;parent.append(node);return node;
+        };
+        add('header',empire?.name||'YOUR CIVILIZATION');
+        if(!city){
+            const sum=cities.reduce((a,c)=>a+c.size,0);
+            add('h2','Your cities');
+            add('p',cities.length+' settlements · '+sum+' total city size');
+            const grid=add('div','',cityView,'sw-city-resources');
+            const stats=[['Cities',cities.length],['Total city size',sum],['Trade',cities.reduce((a,c)=>a+c.trade,0)],['Science',cities.reduce((a,c)=>a+c.science,0)],['Tax',cities.reduce((a,c)=>a+c.tax,0)],['Shields stored',cities.reduce((a,c)=>a+c.shields,0)]];
+            for(const [label,value] of stats){const card=add('div','',grid,'sw-city-stat');add('strong',String(value),card);add('small',label,card);}
+            add('footer','Choose a city in the command panel to inspect its resources.');
+            return;
+        }
+        add('h2',city.name);
+        add('p','Location '+city.x+', '+city.y);
+        const grid=add('div','',cityView,'sw-city-resources');
+        for(const [label,value] of cityResources(city)){const card=add('div','',grid,'sw-city-stat');add('strong',String(value),card);add('small',label,card);}
+        const prod=add('div','',cityView,'sw-city-production');
+        add('small','CURRENT PRODUCTION',prod);
+        add('strong',current?.name||'Production details unavailable',prod);
+        if(current&&current.cost>0){
+            const track=add('div','',prod,'sw-production-track');
+            const fill=add('div','',track,'sw-production-fill');
+            fill.style.width=Math.max(0,Math.min(100,100*city.shields/current.cost))+'%';
+            add('small',city.shields+' / '+current.cost+' shields (base cost)',prod);
+        }
+    }
     const unitCard=document.createElement('section');
     unitCard.id='sw-unit-card';
     unitCard.innerHTML='<strong id="sw-unit-name"></strong><div class="sw-unit-stats"><span id="sw-unit-hp"></span><span id="sw-unit-moves"></span></div><div class="sw-health-track"><div id="sw-health-fill"></div></div>';
@@ -132,6 +172,22 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-health-track{height:7px;background:#0b1118;border:1px solid #78878a;border-radius:3px;overflow:hidden;}
 #sw-health-fill{height:100%;background:#a6d49a;}
 @media(max-height:440px){#sw-unit-card{padding:4px;margin-top:2px;}.sw-health-track{height:4px;}#sw-unit-name{font-size:.85em;}}
+#sw-city-view{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:6;box-sizing:border-box;padding:clamp(12px,2.4vw,32px);gap:clamp(5px,1.2vh,14px);grid-template-rows:auto auto auto minmax(0,1fr) auto;overflow:hidden;background:radial-gradient(ellipse at top,#414b46,#1c2b32 65%);color:#fff7df;font:600 clamp(14px,1.6vw,24px)/1.2 system-ui;}
+.sw-city-active #sw-city-view{display:grid;}
+#sw-city-view header{color:#f5ce7c;letter-spacing:.11em;font-size:.8em;text-transform:uppercase;}
+#sw-city-view h2{font:bold clamp(24px,4vw,54px)/1 Georgia,serif;margin:0;overflow-wrap:anywhere;}
+#sw-city-view p{font-size:.8em;color:#e4dfc9;margin:0;}
+.sw-city-resources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;min-height:0;}
+.sw-city-stat{background:#142229;border:1px solid #a48b56;border-radius:5px;padding:4px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-width:0;overflow:hidden;}
+.sw-city-stat strong{font:bold clamp(20px,4vw,50px)/1 Georgia,serif;color:#ffe5a4;}
+.sw-city-stat small{font-size:.7em;margin-top:4px;overflow-wrap:anywhere;}
+.sw-city-production{border-top:1px solid #a48b56;padding-top:5px;display:grid;gap:4px;}
+.sw-city-production strong{font-family:Georgia,serif;}
+.sw-city-production small,#sw-city-view footer{font-size:.72em;}
+.sw-production-track{background:#111a20;border:1px solid #a48b56;height:9px;border-radius:3px;overflow:hidden;}
+.sw-production-fill{background:#f5ce7c;height:100%;}
+@media(max-width:760px) and (orientation:portrait){#sw-city-view{inset:0 0 63dvh;padding:6px;gap:3px;font-size:12px;}#sw-city-view h2{font-size:22px;}.sw-city-stat strong{font-size:20px;}.sw-city-stat small{margin-top:0;}.sw-city-production{gap:2px;}.sw-production-track{height:4px;}}
+@media(max-height:440px) and (orientation:landscape){#sw-city-view{padding:8px;gap:4px;font-size:14px;}#sw-city-view h2{font-size:26px;}.sw-city-stat strong{font-size:24px;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -212,7 +268,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             }else if(s?.phase!=='busy'){unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='management'){
                 list=[];
-                if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
+                if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='management';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
                     list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}},{label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
@@ -220,7 +276,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
                 if(menu==='city-detail'&&city){
-                    list=[{label:citySummary(city),run:()=>say(citySummary(city))},...production.filter(p=>p.city===city.slot&&p.item===city.building).map(p=>({label:'Current production: '+productionLabel(p),run:()=>say(productionLabel(p))})),{label:'Change production',run:()=>{menu='production';economyPage=0;signature='';refresh();}},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
+                    list=[{label:'Read city resources',run:()=>say(citySummary(city))},...production.filter(p=>p.city===city.slot&&p.item===city.building).map(p=>({label:'Read current production',run:()=>say(p.name+', '+city.shields+' of '+p.cost+' shields, base cost')})),{label:'Change production',run:()=>{menu='production';economyPage=0;signature='';refresh();}},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
                 }else{
                     menu='cities';const count=Math.max(1,Math.ceil(cities.length/4));cityPage=Math.min(cityPage,count-1);
                     list=cities.slice(cityPage*4,cityPage*4+4).map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';signature='';refresh();}}));
@@ -274,7 +330,13 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             list.push({label:'Next page ('+(displayPage+1)+' of '+pages+')',run:()=>{displayPage=(displayPage+1)%pages;signature='';refresh();}});
         }
         const state=window.civ2SwitchState, empire=window.civ2SwitchEmpire;
-        const mapActive=!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
+        const cityActive=!d&&!nativeDialog&&!launch&&['unit-input','player-input'].includes(state?.phase)&&(['cities','city-detail','production'].includes(menu)||(menu==='confirm-economy'&&pendingEconomy?.back==='production'));
+        document.documentElement.classList.toggle('sw-city-active',cityActive);
+        if(cityActive){
+            const cities=window.civ2SwitchCities||[], production=window.civ2SwitchProduction||[];
+            renderCityView(menu==='cities'?null:cities.find(c=>c.id===selectedCity),cities,production,empire);
+        }
+        const mapActive=!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
         document.documentElement.classList.toggle('sw-map-active',mapActive);
         if(mapActive)renderMap(state.unit,window.civ2SwitchTiles||[],health);
         unitCard.classList.toggle('is-active',!!(mapActive&&health));
@@ -286,7 +348,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
