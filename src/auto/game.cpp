@@ -3,6 +3,28 @@
 #include "auto_common.h"
 #include "../platform/hd.h"
 
+#ifdef __wasm__
+// Non-blocking browser import; never calls back into the suspended engine.
+extern "C" __attribute__((import_module("host"), import_name("host_switch_state")))
+void host_switch_state(int phase, int turn, int slot, int id, int type,
+                       int x, int y, int owner, int moves_used, int orders);
+static void switch_state(int phase) {
+  int slot = game.active_unit;
+  if (phase == 1 && slot >= 0 && slot < game.num_units && slot < 2048 &&
+      units[slot].id != 0 && units[slot].owner == *(i8 *)&human_civ) {
+    const Unit &u = units[slot];
+    host_switch_state(phase, game.turn, slot, u.id, u.type,
+                      u.x, u.y, u.owner, u.moves_used, u.orders);
+  } else {
+    host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
+                      -1, -1, -1, 0, -1);
+  }
+}
+#else
+static inline void switch_state(int) {}
+#endif
+
+
 /* 0041325d auto */
 void __cdecl eot_blink_timer_tick(void)
 
@@ -1890,7 +1912,9 @@ i32 __cdecl game_run_active_unit(void)
       result = unit_execute_orders(unit2);
       if (result == 0) {
         waited = 1;
+        switch_state(1);
         win_dispatch_one_message();
+        switch_state(0);
       }
     }
     else {
@@ -1920,7 +1944,9 @@ void __cdecl game_wait_for_player_input(void)
   while ((((blink.unit_active != '\0' && (player_turn_active != '\0')) && (turn_loop.active != '\0')) &&
          ((moving_units_mode == 0 && (game.num_units == start_unit_count))))) {
     snd_sync_music_option();
+    switch_state(2);
     win_dispatch_one_message();
+    switch_state(0);
     if (2 < game.multiplayer) {
       net.process_messages(1,0);
     }

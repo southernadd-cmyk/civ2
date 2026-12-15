@@ -2,12 +2,20 @@
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
 import assert from 'node:assert/strict';
-import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop} from '../host.js';
+import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, makeSwitchSnapshot} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
 import {unzip, unzipBlob, zip as makeZip, crc32} from '../zip.js';
 import {savesKind, playerFiles, importPath, savesToImport} from '../saves.js';
 import {deflateRawSync, inflateRawSync} from 'node:zlib';
 import {iniGet, iniSet, hdWanted, hasOriginalPictures, ORIGINAL_PICTURES} from '../options.js';
+
+// Read-only accessibility state; no engine pointers or mutable references.
+const snapshot = makeSwitchSnapshot(1, 1, 4, 0, 42, 2, 10, 12, 1, 3, -1);
+assert.deepEqual(snapshot, {generation: 1, turn: 4, phase: 'unit-input',
+    unit: {slot: 0, id: 42, type: 2, x: 10, y: 12, owner: 1, movesUsed: 3, orders: -1}});
+assert.ok(Object.isFrozen(snapshot) && Object.isFrozen(snapshot.unit));
+assert.equal(makeSwitchSnapshot(2, 0, 4, 0, 42, 2, 10, 12, 1, 3, -1).unit, null);
+assert.equal(makeSwitchSnapshot(3, 2, 5, -1, 0, -1, -1, -1, -1, 0, -1).phase, 'player-input');
 
 // keys
 assert.equal(vkOf({code: 'KeyA', key: 'a'}), 0x41);

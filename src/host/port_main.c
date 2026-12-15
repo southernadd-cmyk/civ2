@@ -153,6 +153,13 @@ static u32 event_out(int got, const HostEvent *e, u32 out)
     return (u32)got;
 }
 
+/* Accessibility snapshots are browser-only; retain native wasm2c parity. */
+void HOST(switch_state)(Host *h, u32 phase, u32 turn, u32 slot, u32 id,
+                        u32 type, u32 x, u32 y, u32 owner, u32 moves_used, u32 orders)
+{
+    (void)h; (void)phase; (void)turn; (void)slot; (void)id;
+    (void)type; (void)x; (void)y; (void)owner; (void)moves_used; (void)orders;
+}
 u32 HOST(poll_event)(Host *h, u32 out)
 {
     HostEvent e;
