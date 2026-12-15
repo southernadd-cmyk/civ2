@@ -35,6 +35,8 @@ export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended
 export function unitCondition(h){return h.maxHp>0?Math.max(0,Math.min(100,Math.round(h.hp/h.maxHp*100))):0;}
 export function healthLabel(h){return h.name+', health '+h.hp+' of '+h.maxHp+', movement remaining '+h.moves+' engine points';}
 export function dialogSummary(d){return [d.title,...d.text].filter(Boolean).join('. ')||'Game message';}
+export function empireMetrics(e){return [['Treasury',e.gold],['Cities',e.cityCount],['Population',e.population*10000],['Military units',e.military],['Science',e.science],['Trade',e.trade]];}
+export function empireRates(e){return [['Tax',e.taxRate],['Science',e.scienceRate],['Luxury',100-e.taxRate-e.scienceRate]];}
 export function empireReports(e){return [
     e.name+', '+e.government+', '+Math.abs(e.year)+(e.year<0?' BC':' AD'),
     'Cities '+e.cityCount+', population '+e.population*10000,
@@ -63,6 +65,32 @@ export function installSwitch() {
     cityView.id='sw-city-view';
     cityView.setAttribute('aria-label','City council');
     document.body.append(cityView);
+    const empireView=document.createElement('section');
+    empireView.id='sw-empire-view';empireView.setAttribute('aria-label','Empire council');
+    document.body.append(empireView);
+    let empireViewKey='';
+    function renderEmpireView(e){
+        const key=JSON.stringify(e);
+        if(key===empireViewKey)return;
+        empireViewKey=key;empireView.replaceChildren();
+        const add=(tag,label,parent=empireView,cls='')=>{const n=document.createElement(tag);n.textContent=label;n.className=cls;parent.append(n);return n;};
+        add('header','EMPIRE COUNCIL');
+        add('h2',e.name);
+        add('p',e.government+' · '+Math.abs(e.year)+(e.year<0?' BC':' AD'));
+        const grid=add('div','',empireView,'sw-city-resources');
+        for(const [label,value] of empireMetrics(e)){
+            const card=add('div','',grid,'sw-city-stat');
+            add('strong',Number(value).toLocaleString('en-GB'),card);add('small',label,card);
+        }
+        const rates=add('div','',empireView,'sw-empire-rates');
+        for(const [label,value] of empireRates(e)){
+            const item=add('div','',rates,'sw-empire-rate');
+            add('small',label+' '+value+'%',item);
+            const track=add('div','',item,'sw-production-track');
+            const fill=add('div','',track,'sw-production-fill');fill.style.width=Math.max(0,Math.min(100,value))+'%';
+        }
+        add('footer','Read detailed reports using the command panel. Allocations are read-only.');
+    }
     const researchView=document.createElement('section');
     researchView.id='sw-research-view';
     researchView.setAttribute('aria-label','Technology and research');
@@ -250,6 +278,17 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-research-options p{margin:0;font-size:.8em;}
 @media(max-width:760px) and (orientation:portrait){#sw-research-view{inset:0 0 63dvh;padding:5px;gap:3px;font-size:12px;grid-template-rows:auto auto minmax(0,.65fr) minmax(0,1fr);}.sw-research-project{padding:3px;gap:2px;}.sw-research-project h2{font-size:18px;}#sw-research-view footer{display:none;}.sw-research-grid{gap:3px;}.sw-research-option{padding:2px;}}
 @media(max-height:440px) and (orientation:landscape){#sw-research-view{padding:7px;gap:3px;font-size:14px;}.sw-research-project{padding:4px;gap:2px;}.sw-research-project h2{font-size:22px;}.sw-research-stats .sw-city-stat strong{font-size:22px;}}
+#sw-empire-view{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:6;box-sizing:border-box;padding:clamp(12px,2.4vw,32px);gap:clamp(5px,1.2vh,14px);grid-template-rows:auto auto auto minmax(0,1fr) auto auto;overflow:hidden;background:radial-gradient(ellipse at top,#4c5142,#192831 70%);color:#fff7df;font:600 clamp(14px,1.6vw,24px)/1.2 system-ui;}
+.sw-empire-active #sw-empire-view{display:grid;}
+#sw-empire-view header{color:#f5ce7c;letter-spacing:.1em;font-size:.8em;}
+#sw-empire-view h2{font:bold clamp(22px,3.5vw,46px)/1.1 Georgia,serif;margin:0;overflow-wrap:anywhere;}
+#sw-empire-view p{margin:0;font-size:.8em;}
+#sw-empire-view .sw-city-stat strong{font-size:clamp(14px,2.7vw,36px);overflow-wrap:anywhere;}
+.sw-empire-rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.sw-empire-rate{display:grid;gap:4px;font-size:.8em;}
+#sw-empire-view footer{font-size:.7em;}
+@media(max-width:760px) and (orientation:portrait){#sw-empire-view{inset:0 0 63dvh;padding:5px;gap:3px;font-size:12px;}#sw-empire-view h2{font-size:19px;}#sw-empire-view footer{display:none;}#sw-empire-view .sw-city-stat strong{font-size:15px;}}
+@media(max-height:440px) and (orientation:landscape){#sw-empire-view{padding:7px;gap:3px;font-size:14px;}#sw-empire-view h2{font-size:22px;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -354,8 +393,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     {label:'Load game and replace current session',run:()=>{back();sendCommand(s,15);}}];
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='empire'&&empire){
-                list=empireReports(empire).map(label=>({label,run:()=>say(label)}));
-                list.push({label:'Back to orders',run:()=>{menu='orders';signature='';refresh();}});
+                list=empireReports(empire).map((report,i)=>({label:['Government and date','Population and cities','Treasury and trade','Science and technology','Economic allocations','Military strength'][i],run:()=>say(report)}));
+                list.push({label:'Back to management',run:()=>{menu='management';signature='';refresh();}});
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&['production','research','confirm-economy'].includes(menu)){
                 const city=cities.find(c=>c.id===selectedCity);
@@ -404,7 +443,10 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             const research=window.civ2SwitchResearch||[];
             renderResearchView(research,empire,research.slice(economyPage*4,economyPage*4+4),menu==='confirm-economy'?pendingEconomy.label:null);
         }
-        const mapActive=!researchActive&&!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
+        const empireActive=!d&&!nativeDialog&&!launch&&['unit-input','player-input'].includes(state?.phase)&&menu==='empire'&&!!empire;
+        document.documentElement.classList.toggle('sw-empire-active',empireActive);
+        if(empireActive)renderEmpireView(empire);
+        const mapActive=!empireActive&&!researchActive&&!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
         document.documentElement.classList.toggle('sw-map-active',mapActive);
         if(mapActive)renderMap(state.unit,window.civ2SwitchTiles||[],health);
         unitCard.classList.toggle('is-active',!!(mapActive&&health));
@@ -416,7 +458,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}

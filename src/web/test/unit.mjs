@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -316,3 +316,6 @@ assert.deepEqual(cityResources({size:3,food:8,shields:12,trade:4,science:2,tax:1
 assert.equal(researchProgress({progress:10,cost:40}),25);
 assert.equal(researchProgress({progress:50,cost:40}),100);
 assert.equal(researchProgress({progress:0,cost:0}),0);
+
+assert.deepEqual(empireRates({taxRate:40,scienceRate:50}),[['Tax',40],['Science',50],['Luxury',10]]);
+assert.deepEqual(empireMetrics({gold:42,cityCount:2,population:5,military:3,science:4,trade:6}),[['Treasury',42],['Cities',2],['Population',50000],['Military units',3],['Science',4],['Trade',6]]);
