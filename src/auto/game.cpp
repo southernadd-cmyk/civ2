@@ -10,8 +10,8 @@ void host_switch_state(int phase, int turn, int slot, int id, int type,
                        int x, int y, int owner, int moves_used, int orders);
 static void switch_state(int phase) {
   int slot = game.active_unit;
-  if (phase == 1 && slot >= 0 && slot < game.num_units &&
-      units[slot].id != 0 && units[slot].owner == human_civ) {
+  if (phase == 1 && slot >= 0 && slot < game.num_units && slot < 2048 &&
+      units[slot].id != 0 && units[slot].owner == *(i8 *)&human_civ) {
     const Unit &u = units[slot];
     host_switch_state(phase, game.turn, slot, u.id, u.type,
                       u.x, u.y, u.owner, u.moves_used, u.orders);
