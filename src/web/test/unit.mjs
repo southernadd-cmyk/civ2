@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -300,3 +300,9 @@ const empire=empireReports({name:'Romans',government:'Despotism',year:-4000,gold
 assert.equal(empire[0],'Romans, Despotism, 4000 BC');
 assert.equal(empire[1],'Cities 2, population 40000');
 assert.equal(empire[4],'Tax rate 40 percent, science 50 percent, luxury 10 percent');
+
+const compass=compassTiles({x:4,y:4},[{x:4,y:2,terrain:3},{x:6,y:4,terrain:-1}]);
+assert.equal(compass[0].tile.terrain,3);
+assert.equal(compass[2].tile.terrain,-1);
+assert.equal(compass[1].tile,null);
+assert.equal(compass[7].command,8);
