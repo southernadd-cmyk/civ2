@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -285,3 +285,7 @@ assert.equal(hdWanted(iniSet(ini0, 'OpenCiv2', 'GraphicsDensity', '2'), null, fa
 assert.equal(hdWanted(ini0, '3', false), 3);
 
 console.log('src/web unit tests passed');
+
+assert.equal(productionLabel({name:'Library',retained:12,cost:80}),'Library, 12 of 80 shields after change');
+assert.equal(researchLabel({name:'Writing',current:true,progress:5,cost:30}),'Writing, current research, 5 of 30 beakers');
+assert.equal(productionCommand(2,-6),1606);
