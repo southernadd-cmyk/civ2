@@ -2,6 +2,18 @@
  * (tools/gen_c.py, now edited directly), in address order. */
 #include "auto_common.h"
 #include "hd_game.h"
+#ifdef __wasm__
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_begin")))
+int host_switch_dialog_begin(const char *title);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_text")))
+void host_switch_dialog_text(const char *text);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_choice")))
+void host_switch_dialog_choice(int index,const char *text);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_poll")))
+int host_switch_dialog_poll();
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_end")))
+void host_switch_dialog_end();
+#endif
 
 /* 0059d201 auto */
 /* Library Function - Multiple Matches With Different Base Names
@@ -3877,10 +3889,51 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
     render();
     if (((style_flags & 0x20) != 0) && ((style_flags & 8) == 0)) {
       if (on_modal_poll == 0) {
+        // Switch mode mirrors ordinary radio-choice and text-only dialogs.
+        // Keep the normal modal loop and button callbacks, including cancel semantics.
+#ifdef __wasm__
+        bool mirrored=false;
+        int ok=-1,cancel=-1;
+        if (game.multiplayer==0 && !edit_count && !(style_flags & (4|0x1000|0x20000)) &&
+            (!option_count || radio_group) && option_count<=40) {
+          for(int b=0;b<(int)std_button_count;++b) {
+            if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
+            if(buttons[b].kind==DLG_BUTTON_CANCEL) cancel=b;
+          }
+          if(ok>=0 && host_switch_dialog_begin(title_text?(const char *)title_text:"Game message")) {
+            mirrored=true;
+            for(DialogLine *line=line_list;line;line=line->next)
+              if(line->text) host_switch_dialog_text((const char *)line->text);
+            int index=0;
+            for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
+              if(!(opt->flags&1)) host_switch_dialog_choice(index,(const char *)opt->text);
+            if(!option_count) host_switch_dialog_choice(40,"Continue");
+            if(cancel>=0) host_switch_dialog_choice(41,"Cancel");
+          }
+        }
+#endif
         surf_wnd->window.run_modal_loop();
         while ((style_flags & 0x400) == 0) {
+#ifdef __wasm__
+          if(mirrored && dialog_state.active==this) {
+            int selected=host_switch_dialog_poll();
+            if(selected==41 && cancel>=0) dialog_on_button_click(100+cancel);
+            else if(selected==40 && !option_count) dialog_on_button_click(100+ok);
+            else if(selected>=0 && selected<(int)option_count && radio_group) {
+              DialogOption *opt=option_at(selected);
+              if(opt && !(opt->flags&1)) {
+                ((RadioGroup *)radio_group)->set_selected(selected);
+                dialog_on_button_click(100+ok);
+              }
+            }
+            if(style_flags&0x400) break;
+          }
+#endif
           win_dispatch_one_message();
         }
+#ifdef __wasm__
+        if(mirrored) host_switch_dialog_end();
+#endif
       }
       else {
         while ((style_flags & 0x400) == 0) {
