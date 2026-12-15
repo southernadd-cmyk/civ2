@@ -10,6 +10,32 @@ void host_switch_state(int phase, int turn, int slot, int id, int type,
                        int x, int y, int owner, int moves_used, int orders);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_tile")))
 void host_switch_tile(int x, int y, int terrain, int river);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_city")))
+void host_switch_city(int slot, int id, const char *name, int x, int y, int size,
+                      int food, int shields, int trade, int science, int tax, int building);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_found")))
+void host_switch_found(int available);
+static bool switch_can_found(int slot) {
+  const Unit &u = units[slot];
+  if (unit_types[u.type].role != ROLE_SETTLE || !map_in_bounds(u.x,u.y) ||
+      tile_is_ocean(u.x,u.y) || city_at(u.x,u.y) >= 0 ||
+      game.num_cities >= 255) return false;
+  for (int dir=0; dir<8; ++dir) {
+    int x=map_wrap_x(u.x+dir_dx_table_block.dir_dx_table[dir]);
+    int y=u.y+dir_dy_table_block.dir_dy_table[dir];
+    if (map_in_bounds(x,y) && tile_city_owner(x,y)>=0) return false;
+  }
+  return true;
+}
+static void switch_cities() {
+  int owner=*(i8 *)&human_civ;
+  for (int i=0; i<game.num_cities && i<255; ++i) {
+    const City &c=cities[i];
+    if (!c.id || c.owner!=owner) continue;
+    host_switch_city(i,c.id,c.name,c.x,c.y,c.size,c.food_box,c.shield_box,
+                     c.trade,c.science,c.tax,c.building);
+  }
+}
 static void switch_state(int phase);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
@@ -51,6 +77,17 @@ static bool switch_command(int phase) {
   if (cmd == 9) { switch_state(0); unit_cmd_wait(); return true; }
   if (cmd == 10) { switch_state(0); unit_cmd_fortify(); return true; }
   if (cmd == 11) { switch_state(0); cmd_unit_skip_turn(); return true; }
+  if (cmd == 13 && switch_can_found(slot)) {
+    // Explicit switch action accepts the engine-generated default name.
+    // Use the same city creation and settler consumption routines as native play.
+    switch_state(0);
+    int city=city_create(u.x,u.y,u.owner);
+    if (city>=0) {
+      blink.unit_active=0;
+      unit_found_city(slot,city,0);
+    }
+    return true;
+  }
   return false;
 }
 static void switch_state(int phase) {
@@ -60,6 +97,8 @@ static void switch_state(int phase) {
     const Unit &u = units[slot];
     host_switch_state(phase, game.turn, slot, u.id, u.type,
                       u.x, u.y, u.owner, u.moves_used, u.orders);
+    host_switch_found(switch_can_found(slot));
+    switch_cities();
     // Only describe terrain at the player's own unit and nearby discovered tiles.
     for (int dy = -2; dy <= 2; ++dy) {
       for (int dx = -2; dx <= 2; ++dx) {
@@ -75,6 +114,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
+    if (phase==2) switch_cities();
   }
 }
 #else
