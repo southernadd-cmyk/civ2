@@ -484,7 +484,7 @@ export async function runGame(opts) {
     let switchCities = [], switchFound = false, switchEmpire = null;
     let switchProduction = [], switchResearch = [];
     let switchHealth = null, switchTurn = null, switchBattles = [], battleSerial = 0;
-    let switchPending = null;
+    let switchPending = null, switchMoved = null, moveSerial = 0;
     let switchDialogs=[], switchDialogSerial=0;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
@@ -503,6 +503,7 @@ export async function runGame(opts) {
             if(!d||d.id!==id||d.pending!==-1||!d.choices.some(c=>c.index===index))return false;
             d.pending=index;return true;
         }});
+        Object.defineProperty(window, 'civ2SwitchMoved', {configurable:true,get:()=>switchMoved});
         Object.defineProperty(window, 'civ2SwitchEmpire', {configurable:true,get:()=>switchEmpire});
         Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
         Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
@@ -534,6 +535,7 @@ export async function runGame(opts) {
             }
         });
     const host = {
+        host_switch_moved: (id,x,y)=>{if(switchEnabled)switchMoved=Object.freeze({serial:++moveSerial,id,x,y});},
         host_switch_production: (city,item,name,cost,retained) => {if(switchEnabled)switchProduction.push(Object.freeze({city,item,name:cstr(name),cost,retained}));},
         host_switch_research: (advance,name,current,progress,cost) => {if(switchEnabled)switchResearch.push(Object.freeze({advance,name:cstr(name),current:!!current,progress,cost}));},
         host_switch_health: (name,hp,maxHp,moves) => {if(switchEnabled)switchHealth=Object.freeze({name:cstr(name),hp,maxHp,moves});},
