@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -39,6 +39,7 @@ scanner.reset(); scanner.press('Space',0,defaults,2); assert.equal(scanner.brake
 scanner.reset(); const park=preferences(defaults,{parking:'auto',loopsBeforeParking:1});
 scanner.step(1,park);scanner.step(1,park);assert.equal(scanner.parked,true);
 assert.equal(scanner.press('Enter',100,park,1),null);assert.equal(scanner.parked,false);
+assert.equal(citySummary({name:'Rome',size:2,x:10,y:12,food:3,shields:4,trade:5,science:6,tax:7}),'Rome, population 2, tile 10, 12, food stored 3, shields stored 4, trade 5, science 6, tax 7');
 assert.equal(tileLabel({x:1,y:1,terrain:-1,river:false}),'Tile 1, 1: Unexplored');
 assert.equal(tileLabel({x:1,y:1,terrain:3,river:true}),'Tile 1, 1: Forest, river');
 
