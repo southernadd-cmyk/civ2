@@ -111,6 +111,18 @@ void host_switch_turn(int turn,int human);
 static void switch_state(int phase);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_save_result")))
+void host_switch_save_result(int success);
+static bool switch_save(int cmd) {
+  if(cmd==14) {
+    // Normal native save dialog preserves its save bookkeeping and confirmation.
+    switch_state(0); game_save_dialog(0); return true;
+  }
+  if(cmd==15) {
+    switch_state(0); menu_load_game(); return true;
+  }
+  return false;
+}
 static bool switch_economy(int cmd) {
   // Encoded production request includes city slot; host validates snapshot id.
   if(cmd>=1000 && cmd<1000+255*256) {
@@ -137,6 +149,7 @@ static bool switch_command(int phase) {
   if (phase == 2) {
     int cmd = host_switch_command(phase,game.turn,-1,0,-1,-1);
     if (moving_units_mode != 0) return false;
+    if(cmd==14 || cmd==15) return switch_save(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
     // The normal wait loop exits when its blink flag is cleared.
@@ -150,6 +163,7 @@ static bool switch_command(int phase) {
       (units[slot].flags & UNITF_AUTOMATED)) return false;
   const Unit &u = units[slot];
   int cmd = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  if(cmd==14 || cmd==15) return switch_save(cmd);
   if(cmd>=1000) return switch_economy(cmd);
   if (cmd >= 1 && cmd <= 8) {
     // Compass commands use the engine's own staggered-grid direction tables.
