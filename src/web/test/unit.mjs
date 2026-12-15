@@ -2,7 +2,7 @@
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
 import assert from 'node:assert/strict';
-import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, makeSwitchSnapshot} from '../host.js';
+import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
 import {unzip, unzipBlob, zip as makeZip, crc32} from '../zip.js';
 import {savesKind, playerFiles, importPath, savesToImport} from '../saves.js';
@@ -17,6 +17,14 @@ assert.ok(Object.isFrozen(snapshot) && Object.isFrozen(snapshot.unit));
 assert.equal(makeSwitchSnapshot(2, 0, 4, 0, 42, 2, 10, 12, 1, 3, -1).unit, null);
 assert.equal(makeSwitchSnapshot(3, 2, 5, -1, 0, -1, -1, -1, -1, 0, -1).phase, 'player-input');
 
+// One-shot command identity must match the exact engine context.
+const request = {phase:1,turn:4,slot:0,id:42,x:10,y:12,command:1};
+assert.equal(matchesSwitchCommand(request,1,4,0,42,10,12),true);
+assert.equal(matchesSwitchCommand(request,1,4,0,43,10,12),false);
+assert.equal(matchesSwitchCommand(request,1,4,0,42,12,12),false);
+assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
+assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
+assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
 import {Scan, defaults, preferences, tileLabel} from '../switch.js';
 const scanner = new Scan();
