@@ -19,6 +19,15 @@
 #include "plat.h"
 #include <time.h>
 #include <unistd.h>
+#ifdef __wasm__
+extern __attribute__((import_module("host"),import_name("host_switch_dialog_begin"))) int switch_file_begin(const char *);
+extern __attribute__((import_module("host"),import_name("host_switch_dialog_text"))) void switch_file_text(const char *);
+extern __attribute__((import_module("host"),import_name("host_switch_dialog_choice"))) void switch_file_choice(int,const char *);
+extern __attribute__((import_module("host"),import_name("host_switch_dialog_poll"))) int switch_file_poll(void);
+extern __attribute__((import_module("host"),import_name("host_switch_dialog_end"))) void switch_file_end(void);
+static int switch_file_active;
+static void switch_file_publish(const char *title);
+#endif
 
 #define ID_LIST 10
 #define ID_NAME 11
@@ -199,8 +208,31 @@ static void refill(void)
     show_date(-1);
     snprintf(label, sizeof label, extras_text("file.folder"), fd.dir);
     SetWindowTextA(fd.dirlabel, label);
+#ifdef __wasm__
+    if(switch_file_active) { switch_file_end(); switch_file_active=0; switch_file_publish(fd.ofn->lpstrTitle ? fd.ofn->lpstrTitle : "Files"); }
+#endif
 }
 
+#ifdef __wasm__
+static void switch_file_publish(const char *title)
+{
+    char item[MAX_PATH+2], name[MAX_PATH], prompt[MAX_PATH+64];
+    if(!switch_file_begin(title)) return;
+    switch_file_active=1;
+    switch_file_text(fd.dir);
+    GetWindowTextA(fd.name,name,sizeof name);
+    if(fd.save && name[0]) {
+        snprintf(prompt,sizeof prompt,"Save as %s",name);
+        switch_file_choice(MAX_ITEMS,prompt);
+    }
+    int count=(int)SendMessageA(fd.list,LB_GETCOUNT,0,0);
+    for(int i=0;i<count && i<MAX_ITEMS;++i) {
+        if(SendMessageA(fd.list,LB_GETTEXT,(WPARAM)i,(LPARAM)item)>0)
+            switch_file_choice(i,item);
+    }
+    switch_file_choice(MAX_ITEMS+1,"Cancel");
+}
+#endif
 static void enter_dir(const char *name)
 {
     if (!strcmp(name, "..")) {
@@ -404,7 +436,22 @@ WINBOOL plat_file_dialog(OPENFILENAMEA *ofn, int save)
     /* the proposed name selected: typing replaces it, as in the original's */
     if (file_preselect() && SendMessageA(fd.name, WM_GETTEXTLENGTH, 0, 0) > 0)
         SendMessageA(fd.name, EM_SETSEL, 0, -1);
+#ifdef __wasm__
+    switch_file_publish(title);
+#endif
     while (!fd.done) {
+#ifdef __wasm__
+        if(switch_file_active) {
+            int pick=switch_file_poll();
+            if(pick==MAX_ITEMS+1) fd.done=1;
+            else if(pick==MAX_ITEMS && fd.save) accept();
+            else if(pick>=0 && pick<MAX_ITEMS && pick<(int)SendMessageA(fd.list,LB_GETCOUNT,0,0)) {
+                SendMessageA(fd.list,LB_SETCURSEL,(WPARAM)pick,0);
+                SendMessageA(fd.dlg,WM_COMMAND,MAKEWPARAM(ID_LIST,LBN_DBLCLK),(LPARAM)fd.list);
+            }
+            if(fd.done) break;
+        }
+#endif
         if (!GetMessageA(&msg, NULL, 0, 0)) {
             PostQuitMessage((int)msg.wParam);
             break;
@@ -428,6 +475,9 @@ WINBOOL plat_file_dialog(OPENFILENAMEA *ofn, int save)
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+#ifdef __wasm__
+    if(switch_file_active) { switch_file_end(); switch_file_active=0; }
+#endif
     if (owner_enabled)
         EnableWindow(owner, TRUE);
     DestroyWindow(fd.dlg);
