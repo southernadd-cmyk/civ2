@@ -481,7 +481,7 @@ export async function runGame(opts) {
     let switchGeneration = 0;
     let switchSnapshot = null;
     let switchTiles = [];
-    let switchCities = [], switchFound = false;
+    let switchCities = [], switchFound = false, switchEmpire = null;
     let switchProduction = [], switchResearch = [];
     let switchHealth = null, switchTurn = null, switchBattles = [], battleSerial = 0;
     let switchPending = null;
@@ -503,6 +503,7 @@ export async function runGame(opts) {
             if(!d||d.id!==id||d.pending!==-1||!d.choices.some(c=>c.index===index))return false;
             d.pending=index;return true;
         }});
+        Object.defineProperty(window, 'civ2SwitchEmpire', {configurable:true,get:()=>switchEmpire});
         Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
         Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
         Object.defineProperty(window, 'civ2SwitchBattles', {configurable:true,get:()=>Object.freeze(switchBattles.slice())});
@@ -549,6 +550,9 @@ export async function runGame(opts) {
         host_switch_dialog_choice: (index,ptr)=>{const d=switchDialogs.at(-1);if(d)d.choices.push(Object.freeze({index,label:cstr(ptr)}));},
         host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
+        host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
+            if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount});
+        },
         host_switch_found: available => { if (switchEnabled) switchFound = !!available; },
         host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building) => {
             if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building}));
@@ -566,7 +570,7 @@ export async function runGame(opts) {
         host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
             if (!switchEnabled) return;
             switchTiles = [];
-            switchCities = []; switchFound = false;
+            switchCities = []; switchFound = false; switchEmpire = null;
             switchProduction = []; switchResearch = []; switchHealth = null;
             switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);
         },
