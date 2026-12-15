@@ -41,11 +41,42 @@ export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
     let speechDeadline=0;
+    document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
-    panel.innerHTML='<div id="switch-status" role="status"></div><div id="switch-choices"></div>';
+    panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status"></div><div id="switch-choices"></div><footer id="sw-footer"></footer>';
     document.body.append(panel);
-    const status=panel.firstElementChild, buttons=panel.lastElementChild;
-    const style=document.createElement('style');style.textContent='#switch-panel{position:fixed;bottom:0;left:0;right:0;z-index:10;background:#142332;color:white;padding:6px;font:16px system-ui;text-align:center}#switch-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}#switch-panel button{font:inherit;min-width:0;padding:4px 8px;margin:0} .switch-focus{outline:4px solid #e9bd00!important;outline-offset:1px!important}';document.head.append(style);
+    const status=panel.querySelector('#switch-status'), buttons=panel.querySelector('#switch-choices');
+    const heading=panel.querySelector('#sw-heading'), detail=panel.querySelector('#sw-detail'), footer=panel.querySelector('#sw-footer');
+    let displayPage=0, displayKey='';
+    const style=document.createElement('style');style.textContent=`
+.switch-edition{--sw-side: min(47vw, 680px);--sw-gold:#f5ce7c;background:#151c22;}
+.switch-edition body{overflow:hidden;overscroll-behavior:none;}
+.switch-edition #game,.switch-edition #front{right:var(--sw-side);}
+.switch-edition #screen{max-width:100%;max-height:100%;object-fit:contain;}
+.switch-edition #loading{right:var(--sw-side);}
+#switch-panel{position:fixed;inset:0 0 0 auto;width:var(--sw-side);box-sizing:border-box;z-index:10;
+background:linear-gradient(145deg,#28353c,#111a22 75%);color:#fff9e9;border-left:3px solid #a48b56;
+padding:clamp(10px,1.5vw,24px);display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;
+gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;overflow:hidden;}
+.sw-brand{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid #9b8557;padding-bottom:8px;color:var(--sw-gold);}
+.sw-brand span{font:bold 1.22em Georgia,serif;letter-spacing:.055em}.sw-brand small{font-size:.56em;letter-spacing:.13em;}
+.sw-context h1{font:bold 1.45em Georgia,serif;margin:0 0 6px;color:#fff2cb;}
+.sw-context p{font-size:.86em;line-height:1.3;margin:0;color:#e0e8e9;overflow-wrap:anywhere;max-height:3.9em;overflow:hidden;}
+#switch-status{background:#0b1118;border:1px solid #71818a;border-radius:4px;padding:.45em .6em;min-height:1.25em;font-size:.9em;overflow-wrap:anywhere;}
+#switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:8px;min-height:0;}
+#switch-panel button{box-sizing:border-box;font:600 clamp(16px,1.65vw,25px)/1.18 system-ui,sans-serif;min-width:0;min-height:0;width:100%;padding:.4em .55em;margin:0;border:2px solid #73858c;border-radius:5px;background:#283842;color:#fff9e9;box-shadow:none;overflow-wrap:anywhere;overflow:hidden;text-align:left;}
+#switch-panel button.switch-focus,.switch-edition dialog button.switch-focus{background:#ffe19b!important;color:#101820!important;border-color:#fff!important;outline:3px solid #fff!important;outline-offset:0!important;box-shadow:inset 0 0 0 3px #9a6820!important;}
+#switch-panel button.switch-focus:before{content:'▶ ';font-weight:bold;}
+#sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
+.switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
+@media(max-width:760px) and (orientation:portrait){
+.switch-edition #game,.switch-edition #front{right:0;bottom:63dvh;}
+.switch-edition #loading{right:0;top:12vh;}
+#switch-panel{inset:auto 0 0;width:100%;height:63dvh;border-left:0;border-top:2px solid #a48b56;gap:5px;padding:8px;font-size:16px;}
+#switch-panel button{font-size:16px;}.sw-context h1{font-size:1.2em;}.sw-context p{max-height:2.6em;}
+}
+@media(max-height:440px) and (orientation:landscape){#switch-panel{padding:7px;gap:4px;font-size:15px;}#switch-panel button{font-size:15px;padding:3px;}.sw-context p{max-height:2.6em;}}
+`;document.head.append(style);
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(origin===location.origin)parent.postMessage({action:'focusBackButton'},origin);else if(origin===parent.location.origin)parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.href=location.pathname;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
@@ -77,7 +108,7 @@ export function installSwitch() {
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
-                if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
+                if(identity!==unitKey){unitKey=identity;menu='orders';page=0;displayKey='';}
                 if(menu==='orders'){
                     list=[{label:'Move or attack',run:()=>{menu='move';page=0;signature='';refresh();}},
                         ...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)})),
@@ -110,7 +141,7 @@ export function installSwitch() {
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
                     list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}});
-            }else{unitKey='';menu='orders';page=0;}
+            }else if(s?.phase!=='busy'){unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
                 if(menu==='city-detail'&&city){
@@ -156,12 +187,28 @@ export function installSwitch() {
         }
         if(!d&&!nativeDialog&&battles.length)list.push({label:'Repeat last battle',run:()=>say(battleLabel(battles.at(-1)))});
         if(!d&&!nativeDialog)list.push({label:'Exit switch mode',run:exit});
-        key+=':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
+        // Keep every choice reachable without squeezing a long menu onto the screen.
+        const contextKey=key+':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
+        if(contextKey!==displayKey){displayKey=contextKey;displayPage=0;}
+        const total=list.length;
+        const capacity=window.innerHeight<440?3:5;
+        const pages=Math.max(1,Math.ceil(total/capacity));
+        displayPage=Math.min(displayPage,pages-1);
+        if(pages>1){
+            list=list.slice(displayPage*capacity,(displayPage+1)*capacity);
+            list.push({label:'Next page ('+(displayPage+1)+' of '+pages+')',run:()=>{displayPage=(displayPage+1)%pages;signature='';refresh();}});
+        }
+        const state=window.civ2SwitchState, empire=window.civ2SwitchEmpire;
+        const titles={orders:'Command council',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
+        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):visible(start)?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):visible(start)?'Build an empire, one decision at a time.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
+        key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);});const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
     function change(patch){p=preferences(p,patch);scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);
