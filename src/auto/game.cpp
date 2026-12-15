@@ -78,6 +78,10 @@ static void switch_cities() {
     }
   }
 }
+extern "C" __attribute__((import_module("host"), import_name("host_switch_health")))
+void host_switch_health(const char *name,int hp,int max_hp,int moves);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_turn")))
+void host_switch_turn(int turn,int human);
 static void switch_state(int phase);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
@@ -159,6 +163,9 @@ static void switch_state(int phase) {
     const Unit &u = units[slot];
     host_switch_state(phase, game.turn, slot, u.id, u.type,
                       u.x, u.y, u.owner, u.moves_used, u.orders);
+    char name[1024]={0};
+    str_append_string_id(name,unit_types[u.type].name);
+    host_switch_health(name,unit_hp_remaining(slot),unit_max_hp(slot),unit_moves_left(slot));
     host_switch_found(switch_can_found(slot));
     switch_cities();
     switch_research_options();
@@ -2597,6 +2604,9 @@ void __cdecl game_play_loop(void)
       if (((int)(uint)(*(byte *)&turn_loop.resume_civ) <= (int)civ) &&
          ((1 << ((byte)civ & 0x1f) & (uint)game.civs_alive) != 0)) {
         game.turn_civ = (byte)civ;
+#ifdef __wasm__
+        if(game.multiplayer==0) host_switch_turn(game.turn,civ==human_civ[0]);
+#endif
         if (game.multiplayer == 1) {
           net.hotseat_human_players = game.human_players;
           net.mp_turn_civ = civ;
