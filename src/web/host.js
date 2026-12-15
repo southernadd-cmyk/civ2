@@ -481,6 +481,7 @@ export async function runGame(opts) {
     let switchGeneration = 0;
     let switchSnapshot = null;
     let switchTiles = [];
+    let switchCities = [], switchFound = false;
     let switchPending = null;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
@@ -490,6 +491,10 @@ export async function runGame(opts) {
         Object.defineProperty(window, 'civ2SwitchTiles', {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
         });
+    if (switchEnabled) {
+        Object.defineProperty(window, 'civ2SwitchCities', {configurable:true,get:()=>Object.freeze(switchCities.slice())});
+        Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
+    }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchCommand', {
             configurable: true, value: (generation, command) => {
@@ -499,12 +504,16 @@ export async function runGame(opts) {
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
-                if (phase === 1 ? command < 1 || command > 11 : phase !== 2 || command !== 12) return false;
+                if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command};
                 return true;
             }
         });
     const host = {
+        host_switch_found: available => { if (switchEnabled) switchFound = !!available; },
+        host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building) => {
+            if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building}));
+        },
         host_switch_command: (phase,turn,slot,id,x,y) => {
             const request = switchPending;
             switchPending = null;
@@ -517,6 +526,7 @@ export async function runGame(opts) {
         host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
             if (!switchEnabled) return;
             switchTiles = [];
+            switchCities = []; switchFound = false;
             switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);
         },
         host_init: () => 1,
