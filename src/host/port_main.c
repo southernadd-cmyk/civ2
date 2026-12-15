@@ -160,6 +160,8 @@ void HOST(switch_state)(Host *h, u32 phase, u32 turn, u32 slot, u32 id,
     (void)h; (void)phase; (void)turn; (void)slot; (void)id;
     (void)type; (void)x; (void)y; (void)owner; (void)moves_used; (void)orders;
 }
+void HOST(switch_moved)(Host *h,u32 id,u32 x,u32 y)
+{ (void)h; (void)id; (void)x; (void)y; }
 void HOST(switch_tile)(Host *h, u32 x, u32 y, u32 terrain, u32 river)
 { (void)h; (void)x; (void)y; (void)terrain; (void)river; }
 void HOST(switch_city)(Host *h, u32 slot, u32 id, u32 name, u32 x, u32 y, u32 size,
