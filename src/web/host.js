@@ -474,13 +474,22 @@ export async function runGame(opts) {
     const switchEnabled = new URLSearchParams(window.location.search).get('switch') === '1';
     let switchGeneration = 0;
     let switchSnapshot = null;
+    let switchTiles = [];
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
             configurable: true, get: () => switchSnapshot
         });
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchTiles', {
+            configurable: true, get: () => Object.freeze(switchTiles.slice())
+        });
     const host = {
+        host_switch_tile: (x,y,terrain,river) => {
+            if (switchEnabled) switchTiles.push(Object.freeze({x,y,terrain,river:!!river}));
+        },
         host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
             if (!switchEnabled) return;
+            switchTiles = [];
             switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);
         },
         host_init: () => 1,
