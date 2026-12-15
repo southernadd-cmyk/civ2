@@ -28,6 +28,7 @@ export const unitCommands = Object.freeze(['North','North-east','East','South-ea
 export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
+export function researchProgress(r){return r&&r.cost>0?Math.max(0,Math.min(100,Math.round(100*r.progress/r.cost))):0;}
 export function researchLabel(r){return r.name+(r.current?', current research, '+r.progress+' of '+r.cost+' beakers':'');}
 export function productionCommand(city,item){return 1000+city*256+item+100;}
 export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended')+' at tile '+b.x+', '+b.y+' and '+(b.won?'won':'lost')+' the battle.';}
@@ -62,6 +63,51 @@ export function installSwitch() {
     cityView.id='sw-city-view';
     cityView.setAttribute('aria-label','City council');
     document.body.append(cityView);
+    const researchView=document.createElement('section');
+    researchView.id='sw-research-view';
+    researchView.setAttribute('aria-label','Technology and research');
+    document.body.append(researchView);
+    let researchViewKey='';
+    function renderResearchView(research,empire,options,selected){
+        const current=research.find(r=>r.current);
+        const key=JSON.stringify([current,empire?.science,empire?.advancesCount,options,selected]);
+        if(key===researchViewKey)return;
+        researchViewKey=key;
+        researchView.replaceChildren();
+        const add=(tag,label,parent=researchView,cls='')=>{
+            const node=document.createElement(tag);node.textContent=label;node.className=cls;parent.append(node);return node;
+        };
+        add('header','SCIENCE COUNCIL');
+        const project=add('div','',researchView,'sw-research-project');
+        add('small','CURRENT RESEARCH',project);
+        add('h2',current?.name||'No current research',project);
+        if(current){
+            const track=add('div','',project,'sw-production-track');
+            const fill=add('div','',track,'sw-production-fill');
+            fill.style.width=researchProgress(current)+'%';
+            add('small',current.progress+' / '+current.cost+' beakers · '+researchProgress(current)+'%',project);
+        }
+        const stats=add('div','',researchView,'sw-research-stats');
+        for(const [label,value] of [['Science output',empire?.science],['Known advances',empire?.advancesCount],['New choices',research.filter(r=>!r.current).length]]){
+            const card=add('div','',stats,'sw-city-stat');add('strong',String(value??'—'),card);add('small',label,card);
+        }
+        const available=add('div','',researchView,'sw-research-options');
+        if(selected){
+            add('small','PROPOSED RESEARCH',available);
+            add('strong',selected,available);
+            add('p','Confirm or cancel using the command panel.',available);
+        }else{
+            add('small','AVAILABLE ADVANCES · THIS PAGE',available);
+            const grid=add('div','',available,'sw-research-grid');
+            for(const r of options){
+                const card=add('div',r.name,grid,'sw-research-option'+(r.current?' is-current':''));
+                card.dataset.advance=String(r.advance);
+                if(r.current)add('small','Current',card);
+            }
+            if(!options.length)add('p','No choices on this page.',available);
+        }
+        add('footer','Select an advance to change research. Current progress is shown above.');
+    }
     let cityViewKey='';
     function renderCityView(city,cities,production,empire){
         const current=city&&production.find(p=>p.city===city.slot&&p.item===city.building);
@@ -188,6 +234,22 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-production-fill{background:#f5ce7c;height:100%;}
 @media(max-width:760px) and (orientation:portrait){#sw-city-view{inset:0 0 63dvh;padding:6px;gap:3px;font-size:12px;}#sw-city-view h2{font-size:22px;}.sw-city-stat strong{font-size:20px;}.sw-city-stat small{margin-top:0;}.sw-city-production{gap:2px;}.sw-production-track{height:4px;}}
 @media(max-height:440px) and (orientation:landscape){#sw-city-view{padding:8px;gap:4px;font-size:14px;}#sw-city-view h2{font-size:26px;}.sw-city-stat strong{font-size:24px;}}
+#sw-research-view{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:6;box-sizing:border-box;padding:clamp(12px,2.4vw,32px);gap:clamp(5px,1.2vh,14px);grid-template-rows:auto auto minmax(0,.7fr) minmax(0,1.3fr) auto;overflow:hidden;background:radial-gradient(ellipse at top,#43515c,#192831 70%);color:#fff7df;font:600 clamp(14px,1.6vw,24px)/1.2 system-ui;}
+.sw-research-active #sw-research-view{display:grid;}
+#sw-research-view header{color:#f5ce7c;letter-spacing:.11em;font-size:.8em;}
+.sw-research-project{display:grid;gap:5px;border:1px solid #a48b56;background:#16252d;padding:8px;border-radius:5px;}
+.sw-research-project h2{font:bold clamp(22px,3.5vw,46px)/1.1 Georgia,serif;margin:0;overflow-wrap:anywhere;}
+.sw-research-project small,.sw-research-options small,#sw-research-view footer{font-size:.7em;color:#e7dfc8;}
+.sw-research-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:0;}
+.sw-research-options{display:grid;grid-template-rows:auto minmax(0,1fr);gap:5px;min-height:0;}
+.sw-research-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0;}
+.sw-research-option{display:flex;flex-direction:column;justify-content:center;text-align:center;overflow:hidden;overflow-wrap:anywhere;min-width:0;background:#243741;border:1px solid #819299;border-radius:5px;padding:4px;}
+.sw-research-option.is-current{border-color:#f5ce7c;}
+.sw-research-option.sw-target{outline:3px solid white;outline-offset:-3px;background:#ffe19b;color:#15232b;}
+.sw-research-option.sw-target small{color:#15232b;}
+.sw-research-options p{margin:0;font-size:.8em;}
+@media(max-width:760px) and (orientation:portrait){#sw-research-view{inset:0 0 63dvh;padding:5px;gap:3px;font-size:12px;grid-template-rows:auto auto minmax(0,.65fr) minmax(0,1fr);}.sw-research-project{padding:3px;gap:2px;}.sw-research-project h2{font-size:18px;}#sw-research-view footer{display:none;}.sw-research-grid{gap:3px;}.sw-research-option{padding:2px;}}
+@media(max-height:440px) and (orientation:landscape){#sw-research-view{padding:7px;gap:3px;font-size:14px;}.sw-research-project{padding:4px;gap:2px;}.sw-research-project h2{font-size:22px;}.sw-research-stats .sw-city-stat strong{font-size:22px;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -297,7 +359,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&['production','research','confirm-economy'].includes(menu)){
                 const city=cities.find(c=>c.id===selectedCity);
-                const back=()=>{menu=city&&menu==='production'?'city-detail':'orders';signature='';refresh();};
+                const back=()=>{menu=city&&menu==='production'?'city-detail':'management';signature='';refresh();};
                 if(menu==='confirm-economy'&&pendingEconomy){
                     const a=pendingEconomy;
                     list=[{label:'Cancel',run:()=>{menu=a.back;signature='';refresh();}},
@@ -308,7 +370,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     const n=Math.max(1,Math.ceil(items.length/4));economyPage=Math.min(economyPage,n-1);
                     list=items.slice(economyPage*4,economyPage*4+4).map(p=>{
                         const label=isResearch?researchLabel(p):productionLabel(p);
-                        return {label,run:()=>{if(isResearch?p.current:p.item===city.building){say(label);return;}
+                        return {label,advance:isResearch?p.advance:undefined,run:()=>{if(isResearch?p.current:p.item===city.building){say(label);return;}
                             pendingEconomy={label,cmd:isResearch?70000+p.advance:productionCommand(city.slot,p.item),cityId:city?.id,back:menu};menu='confirm-economy';signature='';refresh();}};
                     });
                     if(n>1)list.push({label:'Next choices',run:()=>{economyPage=(economyPage+1)%n;signature='';refresh();}});
@@ -336,7 +398,13 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             const cities=window.civ2SwitchCities||[], production=window.civ2SwitchProduction||[];
             renderCityView(menu==='cities'?null:cities.find(c=>c.id===selectedCity),cities,production,empire);
         }
-        const mapActive=!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
+        const researchActive=!d&&!nativeDialog&&!launch&&['unit-input','player-input'].includes(state?.phase)&&(menu==='research'||(menu==='confirm-economy'&&pendingEconomy?.back==='research'));
+        document.documentElement.classList.toggle('sw-research-active',researchActive);
+        if(researchActive){
+            const research=window.civ2SwitchResearch||[];
+            renderResearchView(research,empire,research.slice(economyPage*4,economyPage*4+4),menu==='confirm-economy'?pendingEconomy.label:null);
+        }
+        const mapActive=!researchActive&&!cityActive&&!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
         document.documentElement.classList.toggle('sw-map-active',mapActive);
         if(mapActive)renderMap(state.unit,window.civ2SwitchTiles||[],health);
         unitCard.classList.toggle('is-active',!!(mapActive&&health));
@@ -348,14 +416,14 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
     function change(patch){p=preferences(p,patch);scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);
