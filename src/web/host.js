@@ -527,7 +527,8 @@ export async function runGame(opts) {
                     else {const city=Math.floor((command-1000)/256),item=(command-1000)%256-100;
                         if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
                     }
-                } else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
+                } else if (command===14 || command===15) { if(!phase)return false; }
+                else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};
                 return true;
             }

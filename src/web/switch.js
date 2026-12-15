@@ -87,9 +87,10 @@ export function installSwitch() {
                     if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
+                    list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}});
                 }else if(menu==='confirm-found'){
                     list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
-                }else if(['cities','city-detail','production','research','confirm-economy','empire'].includes(menu)){
+                }else if(['cities','city-detail','production','research','confirm-economy','empire','save-load','confirm-load'].includes(menu)){
                     list=[];
                 }else if(menu==='move'){
                     list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move or attack '+label,run:()=>sendCommand(s,page*4+i+1)}));
@@ -108,6 +109,7 @@ export function installSwitch() {
                 if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
+                    list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}});
             }else{unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
@@ -119,6 +121,13 @@ export function installSwitch() {
                     if(count>1)list.push({label:'Next cities',run:()=>{cityPage=(cityPage+1)%count;signature='';refresh();}});
                     list.push({label:'Back to orders',run:()=>{menu=cityReturn;signature='';refresh();}});
                 }
+            }
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&['save-load','confirm-load'].includes(menu)){
+                const back=()=>{menu='orders';signature='';refresh();};
+                list=menu==='save-load'?[{label:'Save game',run:()=>{back();sendCommand(s,14);}},
+                    {label:'Load saved game',run:()=>{menu='confirm-load';signature='';refresh();}},
+                    {label:'Back',run:back}]:[{label:'Cancel',run:back},
+                    {label:'Load game and replace current session',run:()=>{back();sendCommand(s,15);}}];
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='empire'&&empire){
                 list=empireReports(empire).map(label=>({label,run:()=>say(label)}));
