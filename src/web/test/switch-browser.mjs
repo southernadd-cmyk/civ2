@@ -182,7 +182,21 @@ try{
  await wait('document.querySelector("#switch-choices")?.textContent.includes("Found city with default name")');
  await shot('found-city-confirmation');
  await select(/^Found city with default name$/);
- await wait('window.civ2SwitchCities?.some(c=>c.x==='+site.x+' && c.y==='+site.y+')',30000);
+ // Founding may finish the last unit's orders and trigger native tutorial
+ // messages before the next human snapshot. Acknowledge only known tutorials,
+ // using the scanner, and still require the real city at the founding site.
+ const cityExists='window.civ2SwitchCities?.some(c=>c.x==='+site.x+' && c.y==='+site.y+')';
+ for(let i=0;i<16;i++){
+   await wait('('+cityExists+') || !!window.civ2SwitchDialog',30000);
+   if(await evaluate(cityExists))break;
+   const dialog=await evaluate('window.civ2SwitchDialog');
+   assert.ok(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'),
+     'Unexpected post-founding dialog: '+JSON.stringify(dialog));
+   console.log('Post-founding tutorial:',dialog.title);
+   await select(/^Continue$/);
+   await wait('window.civ2SwitchDialog?.id!=='+dialog.id,30000);
+ }
+ await wait(cityExists,30000);
  const cities=await evaluate('window.civ2SwitchCities');
  assert.equal(cities.length,beforeCities.length+1);
  console.log('Verified actual movement and city creation:',cities);
