@@ -3894,7 +3894,7 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
 #ifdef __wasm__
         bool mirrored=false;
         int ok=-1,cancel=-1;
-        if (game.multiplayer==0 && !edit_count && !(style_flags & (4|0x1000|0x20000)) &&
+        if (game.multiplayer==0 && !(style_flags & (4|0x1000|0x20000)) &&
             (!option_count || radio_group) && option_count<=40) {
           for(int b=0;b<(int)std_button_count;++b) {
             if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
@@ -3907,7 +3907,12 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
             int index=0;
             for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
               if(!(opt->flags&1)) host_switch_dialog_choice(index,(const char *)opt->text);
-            if(!option_count) host_switch_dialog_choice(40,"Continue");
+            if(!option_count) {
+              if(edit_count && edit_controls) {
+                host_switch_dialog_text("Use the displayed default values without typing.");
+                host_switch_dialog_choice(40,"Accept default values");
+              } else host_switch_dialog_choice(40,"Continue");
+            }
             if(cancel>=0) host_switch_dialog_choice(41,"Cancel");
           }
         }
