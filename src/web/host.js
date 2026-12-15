@@ -485,6 +485,7 @@ export async function runGame(opts) {
     let switchProduction = [], switchResearch = [];
     let switchHealth = null, switchTurn = null, switchBattles = [], battleSerial = 0;
     let switchPending = null;
+    let switchDialogs=[], switchDialogSerial=0;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
             configurable: true, get: () => switchSnapshot
@@ -494,6 +495,14 @@ export async function runGame(opts) {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
         });
     if (switchEnabled) {
+        Object.defineProperty(window, 'civ2SwitchDialog', {configurable:true,get:()=>{
+            const d=switchDialogs.at(-1);return d?Object.freeze({id:d.id,title:d.title,text:Object.freeze(d.text.slice()),choices:Object.freeze(d.choices.slice())}):null;
+        }});
+        Object.defineProperty(window, 'civ2SwitchDialogSelect', {configurable:true,value:(id,index)=>{
+            const d=switchDialogs.at(-1);
+            if(!d||d.id!==id||d.pending!==-1||!d.choices.some(c=>c.index===index))return false;
+            d.pending=index;return true;
+        }});
         Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
         Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
         Object.defineProperty(window, 'civ2SwitchBattles', {configurable:true,get:()=>Object.freeze(switchBattles.slice())});
@@ -507,7 +516,7 @@ export async function runGame(opts) {
             configurable: true, value: (generation, command, cityId) => {
                 const s = switchSnapshot;
                 if (!s || s.generation !== generation || switchPending ||
-                    dialogOpen || document.querySelector('dialog[open]') ||
+                    dialogOpen || switchDialogs.length || document.querySelector('dialog[open]') ||
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
@@ -532,6 +541,14 @@ export async function runGame(opts) {
             switchBattles.push(Object.freeze({serial:++battleSerial,attacking:!!attacking,won:!!won,name:cstr(name),x,y}));
             if(switchBattles.length>20)switchBattles.shift();
         },
+        host_switch_dialog_begin: title=>{
+            if(!switchEnabled)return 0;
+            switchDialogs.push({id:++switchDialogSerial,title:cstr(title),text:[],choices:[],pending:-1});switchPending=null;return 1;
+        },
+        host_switch_dialog_text: ptr=>{const d=switchDialogs.at(-1);if(d)d.text.push(cstr(ptr));},
+        host_switch_dialog_choice: (index,ptr)=>{const d=switchDialogs.at(-1);if(d)d.choices.push(Object.freeze({index,label:cstr(ptr)}));},
+        host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},
+        host_switch_dialog_end: ()=>{switchDialogs.pop();},
         host_switch_found: available => { if (switchEnabled) switchFound = !!available; },
         host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building) => {
             if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building}));

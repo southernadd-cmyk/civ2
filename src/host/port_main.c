@@ -176,6 +176,11 @@ void HOST(switch_turn)(Host *h,u32 turn,u32 human)
 { (void)h;(void)turn;(void)human; }
 void HOST(switch_battle)(Host *h,u32 attacking,u32 won,u32 name,u32 x,u32 y)
 { (void)h;(void)attacking;(void)won;(void)name;(void)x;(void)y; }
+u32 HOST(switch_dialog_begin)(Host *h,u32 title) { (void)h;(void)title;return 0; }
+void HOST(switch_dialog_text)(Host *h,u32 text) { (void)h;(void)text; }
+void HOST(switch_dialog_choice)(Host *h,u32 index,u32 text) { (void)h;(void)index;(void)text; }
+u32 HOST(switch_dialog_poll)(Host *h) { (void)h;return (u32)-1; }
+void HOST(switch_dialog_end)(Host *h) { (void)h; }
 void HOST(switch_found)(Host *h, u32 available)
 { (void)h; (void)available; }
 u32 HOST(switch_command)(Host *h, u32 phase, u32 turn, u32 slot, u32 id, u32 x, u32 y)

@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -292,3 +292,6 @@ assert.equal(productionCommand(2,-6),1606);
 
 assert.equal(battleLabel({name:'Warriors',attacking:false,won:true,x:4,y:6}),'Warriors defended at tile 4, 6 and won the battle.');
 assert.equal(healthLabel({name:'Settlers',hp:8,maxHp:10,moves:3}),'Settlers, health 8 of 10, movement remaining 3 engine points');
+
+assert.equal(dialogSummary({title:'Diplomacy',text:['A treaty is offered','Choose your response']}),'Diplomacy. A treaty is offered. Choose your response');
+assert.equal(dialogSummary({title:'',text:[]}),'Game message');
