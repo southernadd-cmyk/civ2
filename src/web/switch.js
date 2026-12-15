@@ -21,6 +21,9 @@ export class Scan {
 }
 const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','Tundra','Glacier','Swamp','Jungle','Ocean'];
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
+export const compassOffsets=Object.freeze([[0,-2],[1,-1],[2,0],[1,1],[0,2],[-1,1],[-2,0],[-1,-1]]);
+export function compassTiles(unit,tiles){return compassOffsets.map(([dx,dy],i)=>({command:i+1,tile:tiles.find(t=>t.x===unit.x+dx&&t.y===unit.y+dy)||null}));}
+const terrainColors=['#bca56b','#9a9950','#56834e','#305e3d','#827b48','#888a85','#a5b4a3','#e0eaf0','#52766d','#245b43','#376a91'];
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
@@ -49,6 +52,33 @@ export function installSwitch() {
     hero.id='sw-title-art';
     hero.innerHTML='<div class="sw-title-mark"><span>OPEN CIV II</span><h1>CIVILIZATION<br>II</h1><p>SWITCH EDITION</p><div class="sw-title-rule"></div><p>Build. Discover. Lead.</p></div>';
     document.body.append(hero);
+    const mapView=document.createElement('section');
+    mapView.id='sw-map';
+    mapView.innerHTML='<header>LOCAL STRATEGIC MAP</header><div id="sw-map-grid"></div><footer id="sw-map-note"></footer>';
+    document.body.append(mapView);
+    const mapGrid=mapView.querySelector('#sw-map-grid'), mapNote=mapView.querySelector('#sw-map-note');
+    let mapKey='';
+    function renderMap(unit,tiles,health){
+        const key=JSON.stringify([unit?.id,unit?.x,unit?.y,tiles,health?.name]);
+        if(key===mapKey)return;mapKey=key;mapGrid.replaceChildren();
+        if(!unit)return;
+        const destinations=compassTiles(unit,tiles);
+        for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+            if((dx^dy)&1)continue;
+            const t=tiles.find(t=>t.x===unit.x+dx&&t.y===unit.y+dy);
+            if(!t)continue;
+            const cell=document.createElement('div'), center=dx===0&&dy===0;
+            cell.className='sw-tile'+(center?' sw-current':'');
+            cell.style.gridColumn=String(dx+3);cell.style.gridRow=String(dy+3);
+            cell.style.backgroundColor=terrainColors[t.terrain]||'#27323c';
+            const dir=destinations.find(d=>d.tile===t);
+            if(dir)cell.dataset.command=String(dir.command);
+            const label=document.createElement('strong');label.textContent=center?(health?.name||'Active unit'):(terrainNames[t.terrain]||'Unknown');
+            const sub=document.createElement('small');sub.textContent=(dir?unitCommands[dir.command-1]+' · ':'')+t.x+', '+t.y+(t.river?' · River':'');
+            cell.append(label,sub);mapGrid.append(cell);
+        }
+        mapNote.textContent='Active unit at '+unit.x+', '+unit.y+' · Unexplored tiles remain hidden';
+    }
     const status=panel.querySelector('#switch-status'), buttons=panel.querySelector('#switch-choices');
     const heading=panel.querySelector('#sw-heading'), detail=panel.querySelector('#sw-detail'), footer=panel.querySelector('#sw-footer');
     let displayPage=0, displayKey='';
@@ -80,6 +110,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-title-rule{height:2px;background:linear-gradient(90deg,transparent,#f5ce7c,transparent);margin:1em auto;width:75%;}
 @media(max-width:760px) and (orientation:portrait){#sw-title-art{inset:0 0 63dvh;padding:8px;}.sw-title-mark h1{font-size:clamp(25px,9vw,60px);}.sw-title-mark p,.sw-title-mark span{font-size:12px;}}
 @media(max-height:440px){.sw-title-mark h1{font-size:clamp(28px,6vw,64px);}.sw-title-mark p{margin:.25em 0;}.sw-title-rule{margin:.35em auto;}}
+#sw-map{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:5;background:#15232b;color:#fff8e7;box-sizing:border-box;padding:clamp(8px,2vw,24px);grid-template-rows:auto minmax(0,1fr) auto;gap:10px;font:600 clamp(14px,1.7vw,22px) system-ui;}
+.sw-map-active #sw-map{display:grid;}
+#sw-map header{color:#f5ce7c;letter-spacing:.1em;}
+#sw-map-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:3px;min-height:0;}
+.sw-tile{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:1px solid #a9b3a5;border-radius:4px;min-width:0;overflow:hidden;text-shadow:0 1px 3px #000,0 0 4px #000;font-size:clamp(10px,1.25vw,18px);overflow-wrap:anywhere;}
+.sw-tile small{font-size:.72em;}.sw-current{border:3px solid #fff1b1;box-shadow:inset 0 0 0 2px #18252a;}
+.sw-tile.sw-target{outline:3px solid white;outline-offset:-3px;box-shadow:inset 0 0 0 5px #ffcb55;}
+#sw-map-note{font-size:.7em;}
+@media(max-width:760px) and (orientation:portrait){#sw-map{inset:0 0 63dvh;padding:5px;gap:3px;} .sw-tile{font-size:10px;}#sw-map-note{font-size:10px;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -144,7 +183,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 }else if(['cities','city-detail','production','research','confirm-economy','empire','save-load','confirm-load'].includes(menu)){
                     list=[];
                 }else if(menu==='move'){
-                    list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move or attack '+label,run:()=>sendCommand(s,page*4+i+1)}));
+                    list=compassTiles(s.unit,tiles).slice(page*4,page*4+4).filter(d=>d.tile).map(d=>({label:unitCommands[d.command-1]+' — '+(terrainNames[d.tile.terrain]||'Unexplored'),command:d.command,run:()=>sendCommand(s,d.command)}));
                     list.push({label:'Other directions',run:()=>{page=1-page;signature='';refresh();}},
                         {label:'Back to orders',run:()=>{menu='orders';page=0;signature='';refresh();}});
                 }else{
@@ -219,6 +258,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             list.push({label:'Next page ('+(displayPage+1)+' of '+pages+')',run:()=>{displayPage=(displayPage+1)%pages;signature='';refresh();}});
         }
         const state=window.civ2SwitchState, empire=window.civ2SwitchEmpire;
+        const mapActive=!d&&!nativeDialog&&!launch&&state?.phase==='unit-input'&&!!state.unit;
+        document.documentElement.classList.toggle('sw-map-active',mapActive);
+        if(mapActive)renderMap(state.unit,window.civ2SwitchTiles||[],health);
         const titles={orders:'Command council',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
@@ -228,7 +270,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
     function change(patch){p=preferences(p,patch);scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);
