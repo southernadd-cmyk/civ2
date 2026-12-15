@@ -118,6 +118,15 @@ export function argbToRgba(src, dst, n) {
     }
 }
 
+// Snapshot values are copied from the engine, not views into WASM memory.
+export function makeSwitchSnapshot(generation, phase, turn, slot, id, type, x, y, owner, movesUsed, orders) {
+    return Object.freeze({
+        generation, turn,
+        phase: phase === 1 ? 'unit-input' : phase === 2 ? 'player-input' : 'busy',
+        unit: phase === 1 ? Object.freeze({slot, id, type, x, y, owner, movesUsed, orders}) : null
+    });
+}
+
 // ---- the run ----
 
 // opts: {wasm: ArrayBuffer|Response|WebAssembly.Module (or a promise of one), onFrame: called at the first frame, onPicture: at the first not all black, fs: MemFS, canvas, args, env, messageBox(icon, title, text, labels, ids,
@@ -472,11 +481,7 @@ export async function runGame(opts) {
     const host = {
         host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
             if (!switchEnabled) return;
-            switchSnapshot = Object.freeze({
-                generation: ++switchGeneration, turn,
-                phase: phase === 1 ? 'unit-input' : phase === 2 ? 'player-input' : 'busy',
-                unit: phase === 1 ? Object.freeze({slot, id, type, x, y, owner, movesUsed, orders}) : null
-            });
+            switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);
         },
         host_init: () => 1,
         host_quit: () => {},
