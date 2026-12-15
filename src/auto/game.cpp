@@ -111,8 +111,6 @@ void host_switch_turn(int turn,int human);
 static void switch_state(int phase);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
-extern "C" __attribute__((import_module("host"),import_name("host_switch_save_result")))
-void host_switch_save_result(int success);
 static bool switch_save(int cmd) {
   if(cmd==14) {
     // Normal native save dialog preserves its save bookkeeping and confirmation.
