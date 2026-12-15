@@ -45,6 +45,10 @@ export function installSwitch() {
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
     panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status"></div><div id="switch-choices"></div><footer id="sw-footer"></footer>';
     document.body.append(panel);
+    const hero=document.createElement('section');
+    hero.id='sw-title-art';
+    hero.innerHTML='<div class="sw-title-mark"><span>OPEN CIV II</span><h1>CIVILIZATION<br>II</h1><p>SWITCH EDITION</p><div class="sw-title-rule"></div><p>Build. Discover. Lead.</p></div>';
+    document.body.append(hero);
     const status=panel.querySelector('#switch-status'), buttons=panel.querySelector('#switch-choices');
     const heading=panel.querySelector('#sw-heading'), detail=panel.querySelector('#sw-detail'), footer=panel.querySelector('#sw-footer');
     let displayPage=0, displayKey='';
@@ -67,6 +71,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #switch-panel button{box-sizing:border-box;font:600 clamp(16px,1.65vw,25px)/1.18 system-ui,sans-serif;min-width:0;min-height:0;width:100%;padding:.4em .55em;margin:0;border:2px solid #73858c;border-radius:5px;background:#283842;color:#fff9e9;box-shadow:none;overflow-wrap:anywhere;overflow:hidden;text-align:left;}
 #switch-panel button.switch-focus,.switch-edition dialog button.switch-focus{background:#ffe19b!important;color:#101820!important;border-color:#fff!important;outline:3px solid #fff!important;outline-offset:0!important;box-shadow:inset 0 0 0 3px #9a6820!important;}
 #switch-panel button.switch-focus:before{content:'▶ ';font-weight:bold;}
+#sw-title-art{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:4;background:linear-gradient(0deg,#101820e8,#10182020),url('hd/title.webp') center/cover no-repeat;background-color:#29363c;color:#ffe6a5;align-items:flex-end;justify-content:center;padding:clamp(18px,4vw,64px);box-sizing:border-box;text-align:center;pointer-events:none;}
+.switch-edition.sw-launch #sw-title-art{display:flex;}
+.switch-edition.sw-launch #front{opacity:0;pointer-events:none;}
+.sw-title-mark{width:100%;text-shadow:0 2px 8px #000;}
+.sw-title-mark h1{font:bold clamp(36px,7vw,104px)/.95 Georgia,serif;letter-spacing:.035em;margin:.2em 0;}
+.sw-title-mark span,.sw-title-mark p{font:600 clamp(12px,1.7vw,22px)/1.2 system-ui;letter-spacing:.16em;margin:.55em 0;}
+.sw-title-rule{height:2px;background:linear-gradient(90deg,transparent,#f5ce7c,transparent);margin:1em auto;width:75%;}
+@media(max-width:760px) and (orientation:portrait){#sw-title-art{inset:0 0 63dvh;padding:8px;}.sw-title-mark h1{font-size:clamp(25px,9vw,60px);}.sw-title-mark p,.sw-title-mark span{font-size:12px;}}
+@media(max-height:440px){.sw-title-mark h1{font-size:clamp(28px,6vw,64px);}.sw-title-mark p{margin:.25em 0;}.sw-title-rule{margin:.35em auto;}}
 #sw-footer{color:#e5dbbd;font-size:.66em;line-height:1.2;}
 .switch-edition dialog button{font:600 20px system-ui;min-height:48px;}
 @media(max-width:760px) and (orientation:portrait){
@@ -85,6 +98,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     function sendCommand(s,cmd,cityId){if(window.civ2SwitchCommand?.(s.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
+        const launch=visible(start);
+        document.documentElement.classList.toggle('sw-launch',launch);
         const battles=window.civ2SwitchBattles||[], health=window.civ2SwitchHealth, turn=window.civ2SwitchTurn;
         let announcement='';
         if(turn){const t=turn.turn+':'+turn.human;if(t!==lastTurn){lastTurn=t;announcement=turn.human?'Your turn '+turn.turn:'Other civilizations taking their turns';}}
@@ -104,7 +119,12 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             if(pages>1)list.push({label:'Next choices',run:()=>{dialogPage=(dialogPage+1)%pages;signature='';refresh();}});
             key+=':'+dialogPage;
         }
-        else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
+        else if(launch){
+            key='start';
+            const labels={play:'Enter game — new or saved world','export-saves':'Export saved games','import-label':'Import saved games'};
+            list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:labels[e.id]||e.textContent.trim(),run:()=>e.click()}));
+            list.push({label:'How to play with switches',run:()=>say('Space advances the selection in manual mode or pauses automatic scanning. Enter selects the highlighted choice. After entering the game, choose a new world or load a saved game.')});
+        }
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
@@ -200,8 +220,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const state=window.civ2SwitchState, empire=window.civ2SwitchEmpire;
         const titles={orders:'Command council',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
-        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):visible(start)?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):visible(start)?'Build an empire, one decision at a time.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):launch?'Start a new world or continue a saved game. Every choice can be spoken. ':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
