@@ -1,6 +1,10 @@
 /* The game, units: combat (strengths, the best defender, attacks resolved, nuclear attacks): functions translated from the original
  * (tools/gen_c.py, now edited directly), in address order. */
 #include "auto_common.h"
+#ifdef __wasm__
+extern "C" __attribute__((import_module("host"), import_name("host_switch_battle")))
+void host_switch_battle(int attacking,int won,const char *name,int x,int y);
+#endif
 
 /* 0057e2c3 auto */
 int __cdecl unit_attack_strength(int unit)
@@ -1566,6 +1570,15 @@ i32 __cdecl unit_resolve_attack(int unit,int dir,int execute)
   if (attacker_won == 0) {
     turn_flags.active_unit_lost_in_combat = 1;
   }
+#ifdef __wasm__
+  // Report only battles involving the local player, before the loser is removed.
+  if(game.multiplayer==0 && (civ==human_civ[0] || civ2==human_civ[0])) {
+    bool attacking=civ==human_civ[0];
+    char name[1024]={0};
+    str_append_string_id(name,unit_types[units[attacking?unit:unit2].type].name);
+    host_switch_battle(attacking,attacking?attacker_won!=0:attacker_won==0,name,x,y);
+  }
+#endif
   unit_resolve_attack_show_result(unit,unit2,x,y,x2,y2,attacker_won,any_viewer,explosion_shown,
                                   explosion_kind,civ_sees);
   combat_anim.defender = 0xffffffff;
