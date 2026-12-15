@@ -108,7 +108,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
-                if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
+                if(identity!==unitKey){unitKey=identity;menu='orders';page=0;displayKey='';}
                 if(menu==='orders'){
                     list=[{label:'Move or attack',run:()=>{menu='move';page=0;signature='';refresh();}},
                         ...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)})),
@@ -141,7 +141,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
                     list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}});
-            }else{unitKey='';menu='orders';page=0;}
+            }else if(s?.phase!=='busy'){unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
                 if(menu==='city-detail'&&city){
@@ -191,7 +191,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const contextKey=key+':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
         if(contextKey!==displayKey){displayKey=contextKey;displayPage=0;}
         const total=list.length;
-        const capacity=window.innerHeight<440?4:6;
+        const capacity=window.innerHeight<440?3:5;
         const pages=Math.max(1,Math.ceil(total/capacity));
         displayPage=Math.min(displayPage,pages-1);
         if(pages>1){
