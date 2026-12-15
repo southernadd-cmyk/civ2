@@ -3867,7 +3867,15 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
     if(d->buttons[b].kind==DLG_BUTTON_CANCEL)cancel=b;
   }
   if(selected==41 && cancel>=0)dialog_on_button_click(100+cancel);
-  else if(selected==40 && !d->option_count && ok>=0)dialog_on_button_click(100+ok);
+  else if(selected>=0 && selected<40 && !d->option_count && (d->style_flags&0x20000) && ok>=0) {
+    DialogSprite *sprite=d->sprite_list;
+    for(int i=0;sprite && i<selected;++i)sprite=sprite->next;
+    if(sprite) {
+      d->selected_sprite=sprite;
+      dialog_on_button_click(100+ok);
+    }
+  }
+  else if(selected==40 && !d->option_count && ok>=0 && !(d->style_flags&0x20000))dialog_on_button_click(100+ok);
   else if(selected>=0 && selected<(int)d->option_count && d->radio_group && ok>=0) {
     DialogOption *opt=d->option_at(selected);
     if(opt && !(opt->flags&1)) {
@@ -3922,8 +3930,9 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         bool mirrored=false;
         Dialog *previous_mirror=switch_mirrored_dialog;
         int ok=-1,cancel=-1;
-        if (game.multiplayer==0 && !(style_flags & (4|0x1000|0x20000)) &&
-            (!option_count || radio_group) && option_count<=40) {
+        if (game.multiplayer==0 && !(style_flags & (4|0x1000)) &&
+            (!option_count || radio_group) && option_count<=40 &&
+            (!(style_flags&0x20000) || (!option_count && sprite_count>0 && sprite_count<=40 && !on_sprite_click))) {
           for(int b=0;b<(int)std_button_count;++b) {
             if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
             if(buttons[b].kind==DLG_BUTTON_CANCEL) cancel=b;
@@ -3936,7 +3945,11 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
             int index=0;
             for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
               if(!(opt->flags&1)) host_switch_dialog_choice(index,(const char *)opt->text);
-            if(!option_count) {
+            if(!option_count && (style_flags&0x20000)) {
+              int i=0;
+              for(DialogSprite *sprite=sprite_list;sprite && i<40;sprite=sprite->next,++i)
+                host_switch_dialog_choice(i,sprite->label?sprite->label:"Picture");
+            } else if(!option_count) {
               if(edit_count && edit_controls) {
                 host_switch_dialog_text("Use the displayed default values without typing.");
                 host_switch_dialog_choice(40,"Accept default values");
