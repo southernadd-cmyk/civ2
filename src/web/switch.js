@@ -29,6 +29,14 @@ export function productionCommand(city,item){return 1000+city*256+item+100;}
 export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended')+' at tile '+b.x+', '+b.y+' and '+(b.won?'won':'lost')+' the battle.';}
 export function healthLabel(h){return h.name+', health '+h.hp+' of '+h.maxHp+', movement remaining '+h.moves+' engine points';}
 export function dialogSummary(d){return [d.title,...d.text].filter(Boolean).join('. ')||'Game message';}
+export function empireReports(e){return [
+    e.name+', '+e.government+', '+Math.abs(e.year)+(e.year<0?' BC':' AD'),
+    'Cities '+e.cityCount+', population '+e.population*10000,
+    'Treasury '+e.gold+' gold, city tax output '+e.tax+', trade '+e.trade,
+    'Science output '+e.science+', advances known '+e.advancesCount,
+    'Tax rate '+e.taxRate+' percent, science '+e.scienceRate+' percent, luxury '+(100-e.taxRate-e.scienceRate)+' percent',
+    'Units '+e.unitsCount+', military units '+e.military+', base attack '+e.attack+', base defence '+e.defense
+];}
 export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
@@ -66,7 +74,7 @@ export function installSwitch() {
             key+=':'+dialogPage;
         }
         else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
-        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
+        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
                 if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
@@ -78,9 +86,10 @@ export function installSwitch() {
                     if(window.civ2SwitchCanFound)list.push({label:'Found city (uses settler)',run:()=>{menu='confirm-found';signature='';refresh();}});
                     if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
+                    if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
                 }else if(menu==='confirm-found'){
                     list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
-                }else if(['cities','city-detail','production','research','confirm-economy'].includes(menu)){
+                }else if(['cities','city-detail','production','research','confirm-economy','empire'].includes(menu)){
                     list=[];
                 }else if(menu==='move'){
                     list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move or attack '+label,run:()=>sendCommand(s,page*4+i+1)}));
@@ -98,6 +107,7 @@ export function installSwitch() {
                 list=[{label:'End turn',run:()=>sendCommand(s,12)}];
                 if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
+                    if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
             }else{unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
@@ -109,6 +119,10 @@ export function installSwitch() {
                     if(count>1)list.push({label:'Next cities',run:()=>{cityPage=(cityPage+1)%count;signature='';refresh();}});
                     list.push({label:'Back to orders',run:()=>{menu=cityReturn;signature='';refresh();}});
                 }
+            }
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='empire'&&empire){
+                list=empireReports(empire).map(label=>({label,run:()=>say(label)}));
+                list.push({label:'Back to orders',run:()=>{menu='orders';signature='';refresh();}});
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&['production','research','confirm-economy'].includes(menu)){
                 const city=cities.find(c=>c.id===selectedCity);
