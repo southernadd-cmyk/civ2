@@ -127,6 +127,12 @@ export function makeSwitchSnapshot(generation, phase, turn, slot, id, type, x, y
     });
 }
 
+// Commands are single-use and tied to the exact player turn and unit position.
+export function matchesSwitchCommand(request,phase,turn,slot,id,x,y) {
+    return !!request && request.phase===phase && request.turn===turn &&
+        request.slot===slot && request.id===id && request.x===x && request.y===y;
+}
+
 // ---- the run ----
 
 // opts: {wasm: ArrayBuffer|Response|WebAssembly.Module (or a promise of one), onFrame: called at the first frame, onPicture: at the first not all black, fs: MemFS, canvas, args, env, messageBox(icon, title, text, labels, ids,
@@ -475,6 +481,7 @@ export async function runGame(opts) {
     let switchGeneration = 0;
     let switchSnapshot = null;
     let switchTiles = [];
+    let switchPending = null;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
             configurable: true, get: () => switchSnapshot
@@ -483,7 +490,27 @@ export async function runGame(opts) {
         Object.defineProperty(window, 'civ2SwitchTiles', {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
         });
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchCommand', {
+            configurable: true, value: (generation, command) => {
+                const s = switchSnapshot;
+                if (!s || s.generation !== generation || switchPending ||
+                    dialogOpen || document.querySelector('dialog[open]') ||
+                    !Number.isInteger(command)) return false;
+                const u = s.unit;
+                const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
+                if (phase === 1 ? command < 1 || command > 11 : phase !== 2 || command !== 12) return false;
+                switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command};
+                return true;
+            }
+        });
     const host = {
+        host_switch_command: (phase,turn,slot,id,x,y) => {
+            const request = switchPending;
+            switchPending = null;
+            return switchEnabled && !dialogOpen && matchesSwitchCommand(request,phase,turn,slot,id,x,y)
+                ? request.command : 0;
+        },
         host_switch_tile: (x,y,terrain,river) => {
             if (switchEnabled) switchTiles.push(Object.freeze({x,y,terrain,river:!!river}));
         },
