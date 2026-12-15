@@ -10,6 +10,49 @@ void host_switch_state(int phase, int turn, int slot, int id, int type,
                        int x, int y, int owner, int moves_used, int orders);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_tile")))
 void host_switch_tile(int x, int y, int terrain, int river);
+static void switch_state(int phase);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
+int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
+static bool switch_command(int phase) {
+  // This runs on the engine's own stack, outside the message dispatcher.
+  // Only the local single-player human turn may accept commands.
+  if (game.multiplayer != 0 || !player_turn_active || !turn_loop.active ||
+      autoplay.active || unit_move.in_progress) return false;
+  int slot = game.active_unit;
+  if (phase == 2) {
+    int cmd = host_switch_command(phase,game.turn,-1,0,-1,-1);
+    if (cmd != 12 || moving_units_mode != 0) return false;
+    // The normal wait loop exits when its blink flag is cleared.
+    blink.unit_active = 0;
+    return true;
+  }
+  if (phase != 1 || slot < 0 || slot >= game.num_units || slot >= 2048 ||
+      moving_units_mode != 1 || !blink.unit_active ||
+      !units[slot].id || units[slot].owner != *(i8 *)&human_civ ||
+      !unit_is_selectable(slot) || unit_moves_left(slot) <= 0 ||
+      (units[slot].flags & UNITF_AUTOMATED)) return false;
+  const Unit &u = units[slot];
+  int cmd = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  if (cmd >= 1 && cmd <= 8) {
+    // Compass commands use the engine's own staggered-grid direction tables.
+    static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
+    static const int dy[8] = {-2,-1,0,1,2,1,0,-1};
+    for (int dir=0; dir<8; ++dir) {
+      if (dir_dx_table_block.dir_dx_table[dir] == dx[cmd-1] &&
+          dir_dy_table_block.dir_dy_table[dir] == dy[cmd-1]) {
+        if (!map_in_bounds(map_wrap_x(u.x+dx[cmd-1]),u.y+dy[cmd-1])) return false;
+        switch_state(0);
+        unit_move_dir(slot,dir,3);
+        return true;
+      }
+    }
+    return false;
+  }
+  if (cmd == 9) { switch_state(0); unit_cmd_wait(); return true; }
+  if (cmd == 10) { switch_state(0); unit_cmd_fortify(); return true; }
+  if (cmd == 11) { switch_state(0); cmd_unit_skip_turn(); return true; }
+  return false;
+}
 static void switch_state(int phase) {
   int slot = game.active_unit;
   if (phase == 1 && slot >= 0 && slot < game.num_units && slot < 2048 &&
@@ -36,6 +79,7 @@ static void switch_state(int phase) {
 }
 #else
 static inline void switch_state(int) {}
+static inline bool switch_command(int) { return false; }
 #endif
 
 
@@ -1927,7 +1971,7 @@ i32 __cdecl game_run_active_unit(void)
       if (result == 0) {
         waited = 1;
         switch_state(1);
-        win_dispatch_one_message();
+        if (!switch_command(1)) win_dispatch_one_message();
         switch_state(0);
       }
     }
@@ -1959,7 +2003,7 @@ void __cdecl game_wait_for_player_input(void)
          ((moving_units_mode == 0 && (game.num_units == start_unit_count))))) {
     snd_sync_music_option();
     switch_state(2);
-    win_dispatch_one_message();
+    if (!switch_command(2)) win_dispatch_one_message();
     switch_state(0);
     if (2 < game.multiplayer) {
       net.process_messages(1,0);
