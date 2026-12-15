@@ -21,6 +21,7 @@ export class Scan {
 }
 const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','Tundra','Glacier','Swamp','Jungle','Ocean'];
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
+export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
 export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
@@ -33,7 +34,8 @@ export function installSwitch() {
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(origin===location.origin)parent.postMessage({action:'focusBackButton'},origin);else if(origin===parent.location.origin)parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.href=location.pathname;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
-    let page=0;
+    let page=0, menu='orders', unitKey='';
+    function sendCommand(s,cmd){if(window.civ2SwitchCommand?.(s.generation,cmd))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         let list=[],key='';
@@ -41,14 +43,30 @@ export function installSwitch() {
         else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
+                const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
+                if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
+                if(menu==='orders'){
+                    list=[{label:'Move unit',run:()=>{menu='move';page=0;signature='';refresh();}},
+                        ...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)})),
+                        {label:'Inspect tiles',run:()=>{menu='inspect';page=0;signature='';refresh();}}];
+                }else if(menu==='move'){
+                    list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move '+label,run:()=>sendCommand(s,page*4+i+1)}));
+                    list.push({label:'Other directions',run:()=>{page=1-page;signature='';refresh();}},
+                        {label:'Back to orders',run:()=>{menu='orders';page=0;signature='';refresh();}});
+                }else{
                 const pages=Math.max(1,Math.ceil(tiles.length/4));page=Math.min(page,pages-1);
                 list=tiles.slice(page*4,page*4+4).map(t=>({label:tileLabel(t),run:()=>say(tileLabel(t))}));
                 if(pages>1)list.push({label:'Next tiles',run:()=>{page=(page+1)%pages;signature='';refresh();}});
-                list.push({label:'Repeat unit location',run:()=>say('Unit at '+s.unit.x+', '+s.unit.y)});
-            }
+                list.push({label:'Repeat unit location',run:()=>say('Unit at '+s.unit.x+', '+s.unit.y)},
+                    {label:'Back to orders',run:()=>{menu='orders';page=0;signature='';refresh();}});
+                }
+            }else if(s?.phase==='player-input'){
+                key='player:'+s.turn;
+                list=[{label:'End turn',run:()=>sendCommand(s,12)}];
+            }else{unitKey='';menu='orders';page=0;}
         }
         if(!d)list.push({label:'Exit switch mode',run:exit});
-        key+=':'+page+':'+list.map(c=>c.label).join('|');
+        key+=':'+menu+':'+page+':'+list.map(c=>c.label).join('|');
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);return;}
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);
