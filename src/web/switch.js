@@ -26,6 +26,8 @@ export function citySummary(c){return c.name+', population '+c.size+', tile '+c.
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
 export function researchLabel(r){return r.name+(r.current?', current research, '+r.progress+' of '+r.cost+' beakers':'');}
 export function productionCommand(city,item){return 1000+city*256+item+100;}
+export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended')+' at tile '+b.x+', '+b.y+' and '+(b.won?'won':'lost')+' the battle.';}
+export function healthLabel(h){return h.name+', health '+h.hp+' of '+h.maxHp+', movement remaining '+h.moves+' engine points';}
 export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
@@ -38,10 +40,15 @@ export function installSwitch() {
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(origin===location.origin)parent.postMessage({action:'focusBackButton'},origin);else if(origin===parent.location.origin)parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.href=location.pathname;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
+    let lastBattle=0, lastTurn='';
     let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
     function sendCommand(s,cmd,cityId){if(window.civ2SwitchCommand?.(s.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
+        const battles=window.civ2SwitchBattles||[], health=window.civ2SwitchHealth, turn=window.civ2SwitchTurn;
+        let announcement='';
+        if(turn){const t=turn.turn+':'+turn.human;if(t!==lastTurn){lastTurn=t;announcement=turn.human?'Your turn '+turn.turn:'Other civilizations taking their turns';}}
+        if(battles.length&&battles.at(-1).serial>lastBattle){lastBattle=battles.at(-1).serial;announcement=battleLabel(battles.at(-1));}
         let list=[],key='';
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
@@ -50,9 +57,10 @@ export function installSwitch() {
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
                 if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
                 if(menu==='orders'){
-                    list=[{label:'Move unit',run:()=>{menu='move';page=0;signature='';refresh();}},
+                    list=[{label:'Move or attack',run:()=>{menu='move';page=0;signature='';refresh();}},
                         ...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)})),
                         {label:'Inspect tiles',run:()=>{menu='inspect';page=0;signature='';refresh();}}];
+                    if(health)list.push({label:healthLabel(health),run:()=>say(healthLabel(health))});
                     if(window.civ2SwitchCanFound)list.push({label:'Found city (uses settler)',run:()=>{menu='confirm-found';signature='';refresh();}});
                     if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
@@ -61,7 +69,7 @@ export function installSwitch() {
                 }else if(['cities','city-detail','production','research','confirm-economy'].includes(menu)){
                     list=[];
                 }else if(menu==='move'){
-                    list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move '+label,run:()=>sendCommand(s,page*4+i+1)}));
+                    list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move or attack '+label,run:()=>sendCommand(s,page*4+i+1)}));
                     list.push({label:'Other directions',run:()=>{page=1-page;signature='';refresh();}},
                         {label:'Back to orders',run:()=>{menu='orders';page=0;signature='';refresh();}});
                 }else{
@@ -109,11 +117,12 @@ export function installSwitch() {
                 }
             }
         }
+        if(!d&&battles.length)list.push({label:'Repeat last battle',run:()=>say(battleLabel(battles.at(-1)))});
         if(!d)list.push({label:'Exit switch mode',run:exit});
         key+=':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
-        if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);return;}
+        if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
-        choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);
+        choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
     function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);});const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak)say(label||'');}
     function change(patch){p=preferences(p,patch);scan.reset();lastTick=performance.now();say('');paint(false);}
