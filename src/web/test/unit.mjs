@@ -26,7 +26,7 @@ assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
 // Switch scanner: neutral, manual advance, wrapping, debounce and automatic brake.
-import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting, tutorialLessons} from '../switch.js';
+import {Scan, defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting, tutorialLessons, choiceCapacity} from '../switch.js';
 const scanner = new Scan();
 const manual = preferences(defaults,{autoScan:false});
 assert.equal(scanner.press('Enter',0,manual,2),null);
@@ -327,3 +327,22 @@ assert.equal(cycleSetting('unknown',['off','chosen','auto']),'off');
 assert.equal(tutorialLessons.length,7);
 assert.equal(tutorialLessons[1].title,'Practice scanning');
 assert.ok(tutorialLessons.every(l=>l.title&&l.text&&l.tip));
+
+// Preserve chosen parking and key debounce when a selection opens a new screen.
+const chosen=preferences(defaults,{autoScan:false,parking:'chosen'});
+const auditScan=new Scan();
+auditScan.press('Space',0,chosen,2);
+assert.equal(auditScan.press('Enter',100,chosen,2),0);
+auditScan.reset(true);
+assert.equal(auditScan.parked,true);
+assert.equal(auditScan.index,-1);
+assert.equal(auditScan.press('Enter',110,chosen,2),null);
+assert.equal(auditScan.parked,true);
+auditScan.press('Space',200,chosen,2);
+assert.equal(auditScan.index,-1);
+assert.equal(auditScan.press('Enter',250,chosen,2),null);
+assert.equal(auditScan.parked,false);
+auditScan.press('Space',300,chosen,2);
+assert.equal(auditScan.index,0);
+assert.equal(choiceCapacity(360),3);
+assert.equal(choiceCapacity(768),5);
