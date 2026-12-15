@@ -3876,6 +3876,16 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
     }
   }
   else if(selected==40 && !d->option_count && ok>=0 && !(d->style_flags&0x20000))dialog_on_button_click(100+ok);
+  else if(selected>=0 && selected<(int)d->option_count && (d->style_flags&0x1000) && ok>=0) {
+    DialogOption *opt=d->option_at(selected);
+    if(opt && !(opt->flags&1)) {
+      if(d->style_flags&0x40000) {
+        if(!d->listbox[d->cur_pane])return;
+        ((ListBox *)d->listbox[d->cur_pane])->set_cur_sel(d->option_group_index(opt));
+      } else d->selected_option=opt;
+      dialog_on_button_click(100+ok);
+    }
+  }
   else if(selected>=0 && selected<(int)d->option_count && d->radio_group && ok>=0) {
     DialogOption *opt=d->option_at(selected);
     if(opt && !(opt->flags&1)) {
@@ -3930,8 +3940,8 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         bool mirrored=false;
         Dialog *previous_mirror=switch_mirrored_dialog;
         int ok=-1,cancel=-1;
-        if (game.multiplayer==0 && !(style_flags & (4|0x1000)) &&
-            (!option_count || radio_group) && option_count<=40 &&
+        if (game.multiplayer==0 && !(style_flags & (4|0x400000)) &&
+            (!option_count || radio_group || (style_flags&0x1000)) && option_count<=40 &&
             (!(style_flags&0x20000) || (!option_count && sprite_count>0 && sprite_count<=40 && !on_sprite_click))) {
           for(int b=0;b<(int)std_button_count;++b) {
             if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
