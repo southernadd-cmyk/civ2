@@ -64,6 +64,52 @@ try{
  await wait('window.civ2SwitchDialog && window.civ2SwitchDialog.choices.length>0',180000);
  await shot('native-menu');
  console.log('Real WASM main menu:',await evaluate('window.civ2SwitchDialog'));
- // This test stops at the native main menu; no claim of first-turn validation.
- console.log('Switch launch, tutorial, settings and native menu passed');
+ // Advance each real engine dialog through the scanner, not the host API.
+ const setupRules=[
+   [/Start a New Game/i,/Start a New Game/i],
+   [/Choose Size of World/i,/^Small/i],
+   [/Difficulty/i,/Chieftain/i],
+   [/Number of Rivals/i,/3 Civilizations/i],
+   [/Barbarians/i,/Villages Only/i],
+   [/Game Rules/i,/Standard Rules/i],
+   [/Gender/i,/^Male$/i],
+   [/Your Tribe/i,/Romans?/i],
+   [/Type In Your Name/i,/Accept default values/i]
+ ];
+ const seen=new Set();
+ for(let step=0;step<30;step++){
+   await wait('window.civ2SwitchDialog || window.civ2SwitchState?.phase==="unit-input"',120000);
+   if(await evaluate('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog'))break;
+   const dialog=await evaluate('window.civ2SwitchDialog');
+   if(!dialog)continue;
+   console.log('Setup dialog',dialog.title,JSON.stringify(dialog.choices));
+   await shot('setup-'+step);
+   const rule=setupRules.find(([title])=>title.test(dialog.title));
+   const wanted=rule?rule[1]:/^(Continue|OK|Accept default values)$/i;
+   const target=dialog.choices.find(c=>wanted.test(c.label));
+   assert.ok(target,'Unhandled setup dialog: '+JSON.stringify(dialog));
+   if(rule)seen.add(rule[0].source);
+   // Navigate the native dialog's own pages and the general scanner pages.
+   for(let attempt=0;attempt<20;attempt++){
+     const labels=await evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
+     if(labels.includes(target.label)){
+       const exact=new RegExp('^'+target.label.replace(/[.*+?^${}()|[\]\\]/g,'\\ // This test stops at the native main menu; no claim of first-turn validation.
+ console.log('Switch launch, tutorial, settings and native menu passed');')+'
+}finally{if(b)await b.close();server.close();work.remove();}
+);
+       await select(exact);break;
+     }
+     if(labels.some(l=>/^Next choices/.test(l)))await select(/^Next choices/);
+     else if(labels.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+     else throw Error('Cannot reach '+target.label+' in '+JSON.stringify(labels));
+     if(attempt===19)throw Error('Pagination exhausted for '+target.label);
+   }
+   await wait('window.civ2SwitchDialog?.id!=='+dialog.id,120000);
+ }
+ await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',120000);
+ await wait('document.documentElement.classList.contains("sw-map-active")');
+ await fit();await shot('first-turn');
+ assert.ok(seen.has('Start a New Game'));
+ assert.ok(seen.has('Your Tribe'));
+ console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
 }finally{if(b)await b.close();server.close();work.remove();}
