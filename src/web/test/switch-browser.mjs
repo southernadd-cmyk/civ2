@@ -66,7 +66,7 @@ try{
  console.log('Real WASM main menu:',await evaluate('window.civ2SwitchDialog'));
  // Advance each real engine dialog through the scanner, not the host API.
  const setupRules=[
-   [/Start a New Game/i,/Start a New Game/i],
+   [/OpenCiv2/i,/Start a New Game/i],
    [/Choose Size of World/i,/^Small/i],
    [/Difficulty/i,/Chieftain/i],
    [/Number of Rivals/i,/3 Civilizations/i],
@@ -93,10 +93,7 @@ try{
    for(let attempt=0;attempt<20;attempt++){
      const labels=await evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
      if(labels.includes(target.label)){
-       const exact=new RegExp('^'+target.label.replace(/[.*+?^${}()|[\]\\]/g,'\\ // This test stops at the native main menu; no claim of first-turn validation.
- console.log('Switch launch, tutorial, settings and native menu passed');')+'
-}finally{if(b)await b.close();server.close();work.remove();}
-);
+       const exact={test:label=>label===target.label};
        await select(exact);break;
      }
      if(labels.some(l=>/^Next choices/.test(l)))await select(/^Next choices/);
@@ -109,7 +106,7 @@ try{
  await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',120000);
  await wait('document.documentElement.classList.contains("sw-map-active")');
  await fit();await shot('first-turn');
- assert.ok(seen.has('Start a New Game'));
+ assert.ok(seen.has('OpenCiv2'));
  assert.ok(seen.has('Your Tribe'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
 }finally{if(b)await b.close();server.close();work.remove();}
