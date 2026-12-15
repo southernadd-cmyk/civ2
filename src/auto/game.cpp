@@ -138,6 +138,8 @@ static bool switch_economy(int cmd) {
   }
   return false;
 }
+extern "C" __attribute__((import_module("host"), import_name("host_switch_moved")))
+void host_switch_moved(int id,int x,int y);
 static bool switch_command(int phase) {
   // This runs on the engine's own stack, outside the message dispatcher.
   // Only the local single-player human turn may accept commands.
@@ -171,8 +173,14 @@ static bool switch_command(int phase) {
       if (dir_dx_table_block.dir_dx_table[dir] == dx[cmd-1] &&
           dir_dy_table_block.dir_dy_table[dir] == dy[cmd-1]) {
         if (!map_in_bounds(map_wrap_x(u.x+dx[cmd-1]),u.y+dy[cmd-1])) return false;
+        const int old_id=u.id, old_x=u.x, old_y=u.y;
         switch_state(0);
         unit_move_dir(slot,dir,3);
+        // The unit may have exhausted its moves and cease to be active.
+        // Publish its actual surviving position, not the requested target.
+        if(slot<game.num_units && units[slot].id==old_id &&
+           (units[slot].x!=old_x || units[slot].y!=old_y))
+          host_switch_moved(old_id,units[slot].x,units[slot].y);
         return true;
       }
     }
