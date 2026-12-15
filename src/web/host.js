@@ -482,6 +482,7 @@ export async function runGame(opts) {
     let switchSnapshot = null;
     let switchTiles = [];
     let switchCities = [], switchFound = false;
+    let switchProduction = [], switchResearch = [];
     let switchPending = null;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
@@ -492,24 +493,34 @@ export async function runGame(opts) {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
         });
     if (switchEnabled) {
+        Object.defineProperty(window, 'civ2SwitchProduction', {configurable:true,get:()=>Object.freeze(switchProduction.slice())});
+        Object.defineProperty(window, 'civ2SwitchResearch', {configurable:true,get:()=>Object.freeze(switchResearch.slice())});
         Object.defineProperty(window, 'civ2SwitchCities', {configurable:true,get:()=>Object.freeze(switchCities.slice())});
         Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
     }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchCommand', {
-            configurable: true, value: (generation, command) => {
+            configurable: true, value: (generation, command, cityId) => {
                 const s = switchSnapshot;
                 if (!s || s.generation !== generation || switchPending ||
                     dialogOpen || document.querySelector('dialog[open]') ||
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
-                if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
-                switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command};
+                if (command>=1000) {
+                    if (!phase) return false;
+                    if(command>=70000) { if(!switchResearch.some(a=>a.advance===command-70000 && !a.current))return false; }
+                    else {const city=Math.floor((command-1000)/256),item=(command-1000)%256-100;
+                        if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
+                    }
+                } else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
+                switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};
                 return true;
             }
         });
     const host = {
+        host_switch_production: (city,item,name,cost,retained) => {if(switchEnabled)switchProduction.push(Object.freeze({city,item,name:cstr(name),cost,retained}));},
+        host_switch_research: (advance,name,current,progress,cost) => {if(switchEnabled)switchResearch.push(Object.freeze({advance,name:cstr(name),current:!!current,progress,cost}));},
         host_switch_found: available => { if (switchEnabled) switchFound = !!available; },
         host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building) => {
             if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building}));
@@ -517,6 +528,7 @@ export async function runGame(opts) {
         host_switch_command: (phase,turn,slot,id,x,y) => {
             const request = switchPending;
             switchPending = null;
+            if(request?.command>=1000 && request.command<70000 && !switchCities.some(c=>c.slot===Math.floor((request.command-1000)/256)&&c.id===request.cityId))return 0;
             return switchEnabled && !dialogOpen && matchesSwitchCommand(request,phase,turn,slot,id,x,y)
                 ? request.command : 0;
         },
@@ -527,6 +539,7 @@ export async function runGame(opts) {
             if (!switchEnabled) return;
             switchTiles = [];
             switchCities = []; switchFound = false;
+            switchProduction = []; switchResearch = [];
             switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);
         },
         host_init: () => 1,

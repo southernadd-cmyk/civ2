@@ -166,6 +166,10 @@ void HOST(switch_city)(Host *h, u32 slot, u32 id, u32 name, u32 x, u32 y, u32 si
                        u32 food, u32 shields, u32 trade, u32 science, u32 tax, u32 building)
 { (void)h; (void)slot; (void)id; (void)name; (void)x; (void)y; (void)size;
   (void)food; (void)shields; (void)trade; (void)science; (void)tax; (void)building; }
+void HOST(switch_production)(Host *h,u32 city,u32 item,u32 name,u32 cost,u32 retained)
+{ (void)h;(void)city;(void)item;(void)name;(void)cost;(void)retained; }
+void HOST(switch_research)(Host *h,u32 advance,u32 name,u32 current,u32 progress,u32 cost)
+{ (void)h;(void)advance;(void)name;(void)current;(void)progress;(void)cost; }
 void HOST(switch_found)(Host *h, u32 available)
 { (void)h; (void)available; }
 u32 HOST(switch_command)(Host *h, u32 phase, u32 turn, u32 slot, u32 id, u32 x, u32 y)

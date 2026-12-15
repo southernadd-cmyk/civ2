@@ -23,6 +23,9 @@ const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
+export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
+export function researchLabel(r){return r.name+(r.current?', current research, '+r.progress+' of '+r.cost+' beakers':'');}
+export function productionCommand(city,item){return 1000+city*256+item+100;}
 export function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
@@ -35,14 +38,14 @@ export function installSwitch() {
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(origin===location.origin)parent.postMessage({action:'focusBackButton'},origin);else if(origin===parent.location.origin)parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.href=location.pathname;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
-    let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders';
-    function sendCommand(s,cmd){if(window.civ2SwitchCommand?.(s.generation,cmd))say('Order requested');else say('Order unavailable. Try again.');}
+    let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
+    function sendCommand(s,cmd,cityId){if(window.civ2SwitchCommand?.(s.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         let list=[],key='';
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(visible(start)){key='start';list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
-        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
+        else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
                 const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
                 if(identity!==unitKey){unitKey=identity;menu='orders';page=0;}
@@ -52,9 +55,10 @@ export function installSwitch() {
                         {label:'Inspect tiles',run:()=>{menu='inspect';page=0;signature='';refresh();}}];
                     if(window.civ2SwitchCanFound)list.push({label:'Found city (uses settler)',run:()=>{menu='confirm-found';signature='';refresh();}});
                     if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
+                    if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
                 }else if(menu==='confirm-found'){
                     list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
-                }else if(menu==='cities'||menu==='city-detail'){
+                }else if(['cities','city-detail','production','research','confirm-economy'].includes(menu)){
                     list=[];
                 }else if(menu==='move'){
                     list=unitCommands.slice(page*4,page*4+4).map((label,i)=>({label:'Move '+label,run:()=>sendCommand(s,page*4+i+1)}));
@@ -71,11 +75,12 @@ export function installSwitch() {
                 key='player:'+s.turn;
                 list=[{label:'End turn',run:()=>sendCommand(s,12)}];
                 if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='orders';menu='cities';cityPage=0;signature='';refresh();}});
+                    if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
             }else{unitKey='';menu='orders';page=0;}
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
                 const city=cities.find(c=>c.id===selectedCity);
                 if(menu==='city-detail'&&city){
-                    list=[{label:citySummary(city),run:()=>say(citySummary(city))},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
+                    list=[{label:citySummary(city),run:()=>say(citySummary(city))},...production.filter(p=>p.city===city.slot&&p.item===city.building).map(p=>({label:'Current production: '+productionLabel(p),run:()=>say(productionLabel(p))})),{label:'Change production',run:()=>{menu='production';economyPage=0;signature='';refresh();}},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
                 }else{
                     menu='cities';const count=Math.max(1,Math.ceil(cities.length/4));cityPage=Math.min(cityPage,count-1);
                     list=cities.slice(cityPage*4,cityPage*4+4).map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';signature='';refresh();}}));
@@ -83,9 +88,29 @@ export function installSwitch() {
                     list.push({label:'Back to orders',run:()=>{menu=cityReturn;signature='';refresh();}});
                 }
             }
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&['production','research','confirm-economy'].includes(menu)){
+                const city=cities.find(c=>c.id===selectedCity);
+                const back=()=>{menu=city&&menu==='production'?'city-detail':'orders';signature='';refresh();};
+                if(menu==='confirm-economy'&&pendingEconomy){
+                    const a=pendingEconomy;
+                    list=[{label:'Cancel',run:()=>{menu=a.back;signature='';refresh();}},
+                        {label:'Confirm '+a.label,run:()=>{menu=a.back;sendCommand(s,a.cmd,a.cityId);signature='';refresh();}}];
+                }else{
+                    const isResearch=menu==='research';
+                    const items=isResearch?research:production.filter(p=>city&&p.city===city.slot);
+                    const n=Math.max(1,Math.ceil(items.length/4));economyPage=Math.min(economyPage,n-1);
+                    list=items.slice(economyPage*4,economyPage*4+4).map(p=>{
+                        const label=isResearch?researchLabel(p):productionLabel(p);
+                        return {label,run:()=>{if(isResearch?p.current:p.item===city.building){say(label);return;}
+                            pendingEconomy={label,cmd:isResearch?70000+p.advance:productionCommand(city.slot,p.item),cityId:city?.id,back:menu};menu='confirm-economy';signature='';refresh();}};
+                    });
+                    if(n>1)list.push({label:'Next choices',run:()=>{economyPage=(economyPage+1)%n;signature='';refresh();}});
+                    list.push({label:'Back',run:back});
+                }
+            }
         }
         if(!d)list.push({label:'Exit switch mode',run:exit});
-        key+=':'+menu+':'+page+':'+list.map(c=>c.label).join('|');
+        key+=':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);return;}
         signature=key;choices=list;scan.reset();lastTick=performance.now();say('');buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);
