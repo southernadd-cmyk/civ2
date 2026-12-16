@@ -141,7 +141,7 @@ try{
      const nativeLabels=JSON.stringify(dialog.choices.map(c=>c.label));
      await wait('window.civ2SwitchDialog?.id==='+dialog.id+
        ' && [...document.querySelectorAll("#switch-choices button")].some(b=>'+nativeLabels+'.includes(b.textContent))',timeout);
-     if(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue')){
+     if((/^Civ Tutorial/i.test(dialog.title)||/^Game saved\.?$/i.test(dialog.title))&&dialog.choices.some(c=>c.label==='Continue')){
        await chooseAcrossPages(/^Continue$/);
      }else if(/Which discovery should/i.test(dialog.title)){
        const target=dialog.choices.find(c=>/^Alphabet$/i.test(c.label))||
@@ -325,6 +325,65 @@ try{
  assert.ok(await evaluate('window.civ2SwitchCities?.some(c=>c.id==='+city.id+')'),'Founded city missing next turn');
  await fit();await shot('next-turn');
  console.log('Verified next human turn:',await state());
+ // CVQA05: use the native file picker through the scanner. Advance the
+ // simulation after saving so loading must restore an older real state.
+ const savedTurn=(await state()).turn;
+ const savedCity=(await evaluate('window.civ2SwitchCities')).find(c=>c.id===city.id);
+ assert.ok(savedCity);
+ const savedResearch=(await evaluate('window.civ2SwitchResearch')).find(a=>a.current);
+ async function nativeChoice(dialog,label){
+   await wait('window.civ2SwitchDialog?.id==='+dialog.id+
+     ' && [...document.querySelectorAll("#switch-choices button")].some(b=>'+JSON.stringify(dialog.choices.map(c=>c.label))+'.includes(b.textContent))');
+   await chooseEconomy(label);
+   await wait('window.civ2SwitchDialog?.id!=='+dialog.id,30000);
+ }
+ await openChoice(/^Empire management$/);
+ await openChoice(/^Save or load$/);
+ await openChoice(/^Save game$/);
+ await wait('window.civ2SwitchDialog?.choices.some(c=>/^Save as /i.test(c.label))',30000);
+ const saveDialog=await evaluate('window.civ2SwitchDialog');
+ const saveLabel=saveDialog.choices.find(c=>/^Save as /i.test(c.label)).label;
+ const filename=saveLabel.replace(/^Save as /i,'').split(/[\\/]/).pop();
+ assert.ok(filename,'Missing native default save filename');
+ await fit();await shot('save-picker');
+ await nativeChoice(saveDialog,saveLabel);
+ await settleGameplay(ready);
+ console.log('Saved native game:',filename,savedTurn);
+ // Return to the command council from the management menu.
+ if((await labels()).some(l=>/^Back to command council$/.test(l)) ||
+    !(await labels()).some(l=>/^(End turn|Move or attack)$/.test(l)))
+   await openChoice(/^Back to command council$/);
+ for(let i=0;i<40;i++){
+   await settleGameplay(ready,120000);
+   const now=await state();
+   if(now.turn>savedTurn)break;
+   if(now.phase==='player-input'){
+     await openChoice(/^End turn$/);
+     await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+savedTurn,120000);
+     break;
+   }
+   await openChoice(/^Unit orders$/);
+   await openChoice(/^Skip unit turn$/);
+   await sleep(250);
+ }
+ assert.ok((await state()).turn>savedTurn,'Game must change after saving');
+ await openChoice(/^Empire management$/);
+ await openChoice(/^Save or load$/);
+ await openChoice(/^Load saved game$/);
+ await openChoice(/^Load game and replace current session$/);
+ await wait('window.civ2SwitchDialog?.choices.some(c=>!c.label.startsWith("[") && c.label.toLowerCase().replace(/\\.sav$/,"") === '+JSON.stringify(filename.toLowerCase().replace(/\.sav$/,""))+')',30000);
+ const loadDialog=await evaluate('window.civ2SwitchDialog');
+ const loadLabel=loadDialog.choices.find(c=>!c.label.startsWith('[')&&c.label.toLowerCase().replace(/\.sav$/,'')===filename.toLowerCase().replace(/\.sav$/,'')).label;
+ await fit();await shot('load-picker');
+ await nativeChoice(loadDialog,loadLabel);
+ await settleGameplay('('+ready+') && window.civ2SwitchState.turn==='+savedTurn,120000);
+ const restored=(await evaluate('window.civ2SwitchCities')).find(c=>c.x===savedCity.x&&c.y===savedCity.y);
+ assert.ok(restored,'Saved city missing after load');
+ for(const key of ['name','size','food','shields','building'])assert.equal(restored[key],savedCity[key],'Restored city '+key);
+ if(savedResearch)assert.ok(await evaluate('window.civ2SwitchResearch?.some(a=>a.current && a.advance==='+savedResearch.advance+')'),'Saved research not restored');
+ await fit();await shot('restored-game');
+ console.log('Verified native save/load rollback:',filename,savedTurn,restored);
+
 
 
 }finally{if(b)await b.close();server.close();work.remove();}
