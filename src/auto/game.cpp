@@ -152,7 +152,10 @@ static bool switch_command(int phase) {
     if(cmd==14 || cmd==15) return switch_save(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
-    // The normal wait loop exits when its blink flag is cleared.
+    // End the human turn as well as the input wait. Clearing the blink
+    // flag alone returns to game_player_move_loop, which immediately
+    // opens another end-of-turn wait while player_turn_active is true.
+    player_turn_active = 0;
     blink.unit_active = 0;
     return true;
   }

@@ -238,5 +238,93 @@ try{
  assert.equal(cities.length,beforeCities.length+1);
  console.log('Verified actual movement and city creation:',cities);
  await shot('city-founded');
+ // CVQA04: verify actual engine changes, not just a confirmation screen.
+ const ready='["unit-input","player-input"].includes(window.civ2SwitchState?.phase) && !window.civ2SwitchDialog';
+ async function openChoice(pattern){
+   for(let i=0;i<40;i++){
+     await wait('document.querySelector("#switch-choices button")');
+     const visible=await labels();
+     if(visible.some(l=>pattern.test(l))){await select(pattern);return;}
+     if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+     else if(visible.some(l=>/^Next choices/.test(l)))await select(/^Next choices/);
+     else throw Error('Cannot reach '+pattern+' in '+JSON.stringify(visible));
+   }
+   throw Error('Pagination exhausted for '+pattern);
+ }
+ // Economy menus can have two pagination levels: visit all visible pages
+ // of an economy group before advancing to the next group.
+ async function chooseEconomy(label){
+   for(let group=0;group<30;group++){
+     for(let page=0;page<8;page++){
+       const visible=await labels();
+       if(visible.includes(label)){await select({test:l=>l===label});return;}
+       if(visible.some(l=>/^Next choices/.test(l))){await select(/^Next choices/);break;}
+       if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+       else throw Error('Economy choice unreachable: '+label+' '+JSON.stringify(visible));
+       if(page===7)throw Error('Economy display pagination exhausted');
+     }
+   }
+   throw Error('Economy groups exhausted: '+label);
+ }
+ await settleGameplay(ready);
+ await wait('document.querySelector("#switch-choices")?.textContent.includes("Empire management")');
+ const city=cities.find(c=>c.x===site.x&&c.y===site.y);
+ assert.ok(city);
+ const builds=await evaluate('window.civ2SwitchProduction');
+ const build=builds.find(p=>p.city===city.slot&&p.item!==city.building);
+ assert.ok(build,'No alternative city production');
+ await openChoice(/^Empire management$/);
+ await openChoice(/^Your cities$/);
+ await openChoice({test:l=>l.startsWith(city.name+', population ')});
+ await wait('document.documentElement.classList.contains("sw-city-active")');
+ await fit();await shot('city-council');
+ await openChoice(/^Change production$/);
+ const buildLabel=build.name+', '+build.retained+' of '+build.cost+' shields after change';
+ await chooseEconomy(buildLabel);
+ await wait('document.querySelector("#switch-choices")?.textContent.includes("Confirm ")');
+ await shot('production-confirm');
+ await openChoice({test:l=>l==='Confirm '+buildLabel});
+ await settleGameplay('window.civ2SwitchCities?.some(c=>c.id==='+city.id+' && c.building==='+build.item+')');
+ console.log('Verified production change:',build);
+ // Back from production to city council, city list, management.
+ await openChoice(/^Back$/);
+ await openChoice(/^Back to cities$/);
+ await openChoice(/^Back to orders$/);
+ await openChoice(/^Research$/);
+ await wait('document.documentElement.classList.contains("sw-research-active")');
+ const research=await evaluate('window.civ2SwitchResearch');
+ const advance=research.find(a=>!a.current);
+ assert.ok(advance,'No alternative research available');
+ await fit();await shot('research-council');
+ await chooseEconomy(advance.name);
+ await openChoice({test:l=>l==='Confirm '+advance.name});
+ await settleGameplay('window.civ2SwitchResearch?.some(a=>a.advance==='+advance.advance+' && a.current)');
+ console.log('Verified research change:',advance);
+ await openChoice(/^Back$/);
+ await openChoice(/^Back to command council$/);
+ await settleGameplay(ready);
+ // Finish remaining units through their regular skip order, then end turn.
+ // Some native configurations automatically advance after the last unit.
+ const turnBefore=(await state()).turn;
+ let advanced=false;
+ for(let i=0;i<40;i++){
+   await settleGameplay(ready,120000);
+   const now=await state();
+   if(now.turn>turnBefore){advanced=true;break;}
+   if(now.phase==='player-input'){
+     await openChoice(/^End turn$/);
+     await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+turnBefore,120000);
+     advanced=true;break;
+   }
+   await openChoice(/^Unit orders$/);
+   await openChoice(/^Skip unit turn$/);
+   await sleep(250);
+ }
+ assert.ok(advanced,'Human turn did not advance');
+ assert.ok((await state()).turn>turnBefore);
+ assert.ok(await evaluate('window.civ2SwitchCities?.some(c=>c.id==='+city.id+')'),'Founded city missing next turn');
+ await fit();await shot('next-turn');
+ console.log('Verified next human turn:',await state());
+
 
 }finally{if(b)await b.close();server.close();work.remove();}
