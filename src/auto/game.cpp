@@ -189,6 +189,8 @@ static bool switch_command(int phase) {
     switch_state(1);
     return true;
   }
+  // Unit orders still need movement left; browsing, saving and economy do not.
+  if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) return false;
   if(cmd==14 || cmd==15) return switch_save(cmd);
   if(cmd>=1000) return switch_economy(cmd);
   if (cmd >= 1 && cmd <= 8) {
@@ -250,19 +252,26 @@ static void switch_state(int phase) {
     switch_cities();
     switch_research_options();
     switch_empire();
-    // Describe the focused neighborhood only; knowledge remains fog-limited.
-    for (int dy = -2; dy <= 2; ++dy) {
-      for (int dx = -2; dx <= 2; ++dx) {
-        int y = switch_focus_y + dy;
-        int x = map_wrap_x(switch_focus_x + dx);
-        if (((x ^ y) & 1) || !map_in_bounds(x,y)) continue;
-        const Tile *tile = tile_at(x,y);
-        if (tile->visible & (1u << (unsigned)u.owner))
-          host_switch_tile(x,y,tile->terrain & 15, (tile->terrain & 128) != 0);
-        else
-          host_switch_tile(x,y,-1,0);
+    // Describe the unit's neighborhood (movement and the terrain grid need it)
+    // and, while browsing elsewhere, the focused neighborhood too. Knowledge
+    // remains fog-limited; a tile in both is published twice with equal data.
+    auto neighborhood = [&](int cx, int cy) {
+      for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+          int y = cy + dy;
+          int x = map_wrap_x(cx + dx);
+          if (((x ^ y) & 1) || !map_in_bounds(x,y)) continue;
+          const Tile *tile = tile_at(x,y);
+          if (tile->visible & (1u << (unsigned)u.owner))
+            host_switch_tile(x,y,tile->terrain & 15, (tile->terrain & 128) != 0);
+          else
+            host_switch_tile(x,y,-1,0);
+        }
       }
-    }
+    };
+    neighborhood(u.x,u.y);
+    if (switch_focus_x != u.x || switch_focus_y != u.y)
+      neighborhood(switch_focus_x,switch_focus_y);
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);

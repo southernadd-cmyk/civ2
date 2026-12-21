@@ -416,7 +416,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #switch-choices{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:clamp(7px,1vh,12px);}
 #switch-panel button{font-size:clamp(19px,1.9vw,29px);line-height:1.16;padding:.46em .7em;border:2px solid #526779;border-radius:9px;background:#202d39;color:#f4f7f9;}
 #switch-panel button.switch-focus,.switch-edition dialog button.switch-focus{background:#ffdf86!important;color:#111820!important;border:3px solid #fff!important;outline:3px solid #ffdf86!important;outline-offset:2px!important;box-shadow:inset 7px 0 0 #bb781c!important;}
-#switch-panel button.switch-focus:before{content:'CURRENT  ·  ';font-size:.68em;letter-spacing:.04em;}
+#switch-panel button.switch-focus:before{content:'CURRENT  ·  ';content:'CURRENT  ·  ' / '';font-size:.68em;letter-spacing:.04em;}
 #sw-footer{color:#c5d0d8;font-size:.8em;font-weight:650;line-height:1.35;}
 #sw-map,#sw-city-view,#sw-research-view,#sw-empire-view{background:#0d1720;color:#f2f5f7;}
 #sw-map-note{padding:.35em .55em;background:#17232d;border-radius:6px;color:#e1e9ef;line-height:1.3;}
