@@ -107,7 +107,8 @@ BINARYEN = os.environ.get('BINARYEN') or os.path.join(ROOT, 'tools', 'toolchain'
 ASYNC_IMPORTS = ['host.host_wait_event', 'host.host_poll_event', 'host.host_delay_ms', 'host.host_message_box',
                  'host.host_restart', 'host.host_add_original', 'host.host_file_ready']
 PAGE = ['index.html', 'main.js', 'host.js', 'wasi.js', 'store.js', 'zip.js', 'saves.js', 'setup_run.js',
-        'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js']
+        'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js',
+        'art-start.json']
 FONTS = ['fonts_win.bin', 'fonts_win_aa.bin']
 LANG = os.path.join(ROOT, 'data', 'native', 'lang')
 
