@@ -623,7 +623,14 @@ function fromSite() {
             }
         };
         siteP = {wasm: mark('wasm', compile()),
-                 fonts: mark('fonts', Promise.all([fetchGz('data/fonts_win.bin.gz'), fetchGz('data/fonts_win_aa.bin.gz')]))};
+                 // (the antialiased glyphs: their index, each face's file
+                 // fetched when the game first draws in it: fontAa)
+                 fonts: mark('fonts', Promise.all([fetchGz('data/fonts_win.bin.gz'),
+                                                   fetch('data/fonts_aa/index.json').then((r) => {
+                                                       if (!r.ok)
+                                                           throw new Error('data/fonts_aa/index.json: ' + r.status);
+                                                       return r.json();
+                                                   })]))};
         // (a failure is met where it is awaited)
         for (const p of Object.values(siteP))
             p.catch(() => {});
@@ -779,6 +786,22 @@ function siteExtras(names, hd) {
     music.catch(() => {});
     wonders.catch(() => {});
     return {music, wonders};
+}
+
+// A face's antialiased glyphs (data/fonts_aa/<name>), fetched once
+const fontAaGot = new Map();
+function fontAa(name) {
+    let p = fontAaGot.get(name);
+    if (!p) {
+        p = fetch('data/fonts_aa/' + name).then((r) => {
+            if (!r.ok)
+                throw new Error(name + ': ' + r.status);
+            return r.arrayBuffer();
+        }).then((b) => new Uint8Array(b));
+        fontAaGot.set(name, p);
+        p.catch(() => fontAaGot.delete(name));
+    }
+    return p;
 }
 
 // What a start would do first, done while the start screen is shown: the
@@ -963,7 +986,7 @@ async function play(store) {
     // (the HD art of former versions, downloaded and kept in this browser:
     // the art is the site's now, its room freed)
     store.hdClear().catch(() => {});
-    const [entries, [fonts, fontsAa]] = await Promise.all([keptFiles(store), site.fonts]);
+    const [entries, [fonts, fontsAa]] = await Promise.all([keptFiles(store), site.fonts]);   // (fontsAa: [[name, size]])
     // (read again at a next start: the game writes into these files)
     keptChanged();
     for (const [k, v] of entries) {
@@ -1014,7 +1037,10 @@ async function play(store) {
         console.warn('OpenCiv2 maps:', e);
     }
     fs.put(DATA + '/fonts_win.bin', fonts);
-    fs.put(DATA + '/fonts_win_aa.bin', fontsAa);
+    // (the antialiased glyphs, by face: text.c reads a face's file the first
+    // time it draws in it, host_file_ready)
+    for (const [name, size] of fontsAa)
+        fs.putLazy(DATA + '/fonts_aa/' + name, size, Date.now(), () => fontAa(name));
     // the translations (the game's Language choice lists them; Auto is
     // English), and, whatever the language, the font files of characters
     // beyond Windows-1252 (text.c draws them: a UTF-8 translation's, and
