@@ -90,6 +90,10 @@ try{
    const target=dialog.choices.find(c=>wanted.test(c.label));
    assert.ok(target,'Unhandled setup dialog: '+JSON.stringify(dialog));
    if(rule)seen.add(rule[0].source);
+   // The host publishes a dialog before the scanner's 100 ms refresh: wait
+   // for a rendered choice of this dialog, not an empty transitional panel.
+   await wait('window.civ2SwitchDialog?.id==='+dialog.id+
+     ' && [...document.querySelectorAll("#switch-choices button")].some(b=>'+JSON.stringify(dialog.choices.map(c=>c.label))+'.includes(b.textContent))',30000);
    // Navigate the native dialog's own pages and the general scanner pages.
    for(let attempt=0;attempt<20;attempt++){
      const labels=await evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
@@ -167,7 +171,7 @@ try{
  const start=await state();
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
  assert.equal(start.phase,'unit-input');
- await select(/^Inspect terrain$/);
+ await select(/^Inspect nearby terrain$/);
  await wait('document.querySelector("#switch-choices")?.textContent.includes("Tile ")');
  await fit();await shot('inspect-terrain');
  await chooseAcrossPages(/^Back to orders$/);
