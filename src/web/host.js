@@ -592,6 +592,14 @@ export async function runGame(opts) {
             d.pending=index;return true;
         }});
         Object.defineProperty(window, 'civ2SwitchMoved', {configurable:true,get:()=>switchMoved});
+        Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
+        Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
+        Object.defineProperty(window, 'civ2SwitchBattles', {configurable:true,get:()=>Object.freeze(switchBattles.slice())});
+        Object.defineProperty(window, 'civ2SwitchProduction', {configurable:true,get:()=>Object.freeze(switchProduction.slice())});
+        Object.defineProperty(window, 'civ2SwitchResearch', {configurable:true,get:()=>Object.freeze(switchResearch.slice())});
+        Object.defineProperty(window, 'civ2SwitchCities', {configurable:true,get:()=>Object.freeze(switchCities.slice())});
+        Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
+    }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchResult', {configurable: true, get: () => switchResult});
     // The switch edition's music switch: the game's music heard or not
@@ -615,14 +623,6 @@ export async function runGame(opts) {
             })
         });
         Object.defineProperty(window, 'civ2SwitchEmpire', {configurable:true,get:()=>switchEmpire});
-        Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
-        Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
-        Object.defineProperty(window, 'civ2SwitchBattles', {configurable:true,get:()=>Object.freeze(switchBattles.slice())});
-        Object.defineProperty(window, 'civ2SwitchProduction', {configurable:true,get:()=>Object.freeze(switchProduction.slice())});
-        Object.defineProperty(window, 'civ2SwitchResearch', {configurable:true,get:()=>Object.freeze(switchResearch.slice())});
-        Object.defineProperty(window, 'civ2SwitchCities', {configurable:true,get:()=>Object.freeze(switchCities.slice())});
-        Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
-    }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchCommand', {
             configurable: true, value: (generation, command, cityId) => {
