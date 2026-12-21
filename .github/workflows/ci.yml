@@ -221,3 +221,11 @@ jobs:
             run/web-switch
             run/web-parity
           retention-days: 7
+      # (the switch edition's screenshots, to look at: kept briefly)
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-switch-shots
+          path: run/web-switch/*.png
+          retention-days: 3
+          if-no-files-found: ignore

@@ -434,7 +434,13 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
     let lastBattle=0, lastTurn='', lastDialog=0, dialogPage=0;
     let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
-    function sendCommand(s,cmd,cityId){if(window.civ2SwitchCommand?.(s.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
+    // The game republishes its state thousands of times a second, so a choice
+    // made after a scan delay is sent against the current state when that is
+    // still the same phase, turn, unit and tile as the choice was made for.
+    function sameMoment(a,b){const u=a?.unit,v=b?.unit;return !!a&&!!b&&a.phase===b.phase&&a.turn===b.turn&&
+        (!u&&!v||!!u&&!!v&&u.id===v.id&&u.slot===v.slot&&u.x===v.x&&u.y===v.y&&u.movesUsed===v.movesUsed);}
+    function sendCommand(s,cmd,cityId){const now=window.civ2SwitchState,at=sameMoment(s,now)?now:s;
+        if(window.civ2SwitchCommand?.(at.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         const launch=visible(start);

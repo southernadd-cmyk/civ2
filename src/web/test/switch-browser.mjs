@@ -33,6 +33,16 @@ try{
    }
    throw Error('Switch choice not reachable: '+pattern);
  };
+ // (as a switch user: the choice reached, then a pause before selecting it,
+ // while the game republishes its state)
+ const selectAfterPause=async(pattern,ms=1500)=>{
+   const expr='[...document.querySelectorAll("#switch-choices button")].find(b=>b.classList.contains("switch-focus"))?.textContent||""';
+   for(let i=0;i<12;i++){
+     if(pattern.test(await evaluate(expr))){await sleep(ms);await press('Enter');return;}
+     await press('Space');
+   }
+   throw Error('Switch choice not reachable: '+pattern);
+ };
  const shot=async name=>writeFileSync(join(out,name+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  const fit=async()=>{
    const result=await evaluate('(()=>{const p=document.querySelector("#switch-panel"),r=p.getBoundingClientRect();return {page:document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight,panel:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,buttons:[...p.querySelectorAll("button")].every(b=>{const x=b.getBoundingClientRect();return x.width>0&&x.height>0&&x.bottom<=r.bottom+1&&x.right<=r.right+1})}})()');
@@ -121,6 +131,19 @@ try{
    return {hdFiles:h.files,hdMB:+(h.bytes/1e6).toFixed(1),demanded:d.length,demandedFirstMs:d[0]?.[1],demandedLastMs:d.at(-1)?.[1],
      fetchedFiles:got.length,fetchedMB:+(got.reduce((n,e)=>n+e.decodedBodySize,0)/1e6).toFixed(1),nowMs:Math.round(performance.now()),
      demandList:d.map(x=>x[0])};})()`)));
+ // CVUX02: only the main map shown, filling the game's side of the page
+ await wait('!!window.civ2SwitchView');
+ {
+   const r=await evaluate(`(()=>{const v=window.civ2SwitchView,c=document.querySelector('#screen').getBoundingClientRect(),
+     g=document.querySelector('#game').getBoundingClientRect();return {v,c:[c.left,c.top,c.width],g:[g.left,g.top,g.width,g.height]};})()`);
+   const {v}=r,[cl,ct,cw]=r.c,[gl,gt,gw,gh]=r.g,k=cw/v.screenW;
+   const left=cl+v.x*k-gl,top=ct+v.y*k-gt,w=v.w*k,h=v.h*k;
+   const info=JSON.stringify({view:v,shownAt:[left,top,w,h].map(Math.round),game:[gw,gh].map(Math.round)});
+   assert.ok(left>=-1&&top>=-1&&left+w<=gw+1&&top+h<=gh+1,'Map not inside the game area '+info);
+   assert.ok(Math.abs(w-gw)<=2||Math.abs(h-gh)<=2,'Map does not fill the game area '+info);
+   console.log('Map only:',info);
+ }
+ await shot('map-only');
  // CVQA03: inspect actual revealed terrain, move to a known land tile,
  // then found a city. Reads are observations only; all actions use keys.
  const state=()=>evaluate('window.civ2SwitchState');
@@ -196,7 +219,7 @@ try{
    for(let page=0;page<8;page++){
      const visible=await labels();
      if(visible.some(l=>l.startsWith(prefix))){
-       await select({test:l=>l.startsWith(prefix)});found=true;break;
+       await selectAfterPause({test:l=>l.startsWith(prefix)});found=true;break;
      }
      if(visible.some(l=>/^Other directions/.test(l)))await select(/^Other directions/);
      else if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
