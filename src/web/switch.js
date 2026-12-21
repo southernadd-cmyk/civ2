@@ -430,6 +430,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #switch-status{font-weight:600;color:#bdc9d2;}
 #switch-panel button{display:flex;align-items:center;font-size:clamp(16px,min(1.9vw,3.3vh),29px);padding:.2em .7em;line-height:1.12;}
 #switch-panel button.switch-focus:before{flex:none;margin-right:.35em;}
+#switch-choices{display:flex;flex-direction:column;}#switch-choices>button{flex:0 1 clamp(56px,13vh,110px);}
 #sw-title-art{container-type:size;}
 .sw-title-mark h1{font-size:clamp(26px,min(9cqw,15cqh),104px);letter-spacing:.02em;overflow-wrap:normal;}
 .sw-title-mark span,.sw-title-mark p{font-size:clamp(11px,min(2.6cqw,3.4cqh),22px);}
