@@ -116,6 +116,22 @@ export function smallDesktop(cssW, cssH, dpr) {
 // areaH CSS pixels) as it can, centred -> {scale: CSS pixels per desktop
 // pixel, left, top: the desktop's corner in the area}; no view: the whole
 // desktop fitted
+// ... and the desktop that would give the map the area's shape: the
+// desktop's other parts (menu, frames, the status windows: chrome) kept,
+// the map widened or heightened -> [w, h], or null: already so (within 4)
+export function switchDesktopFor(areaW, areaH, screenW, screenH, view) {
+    if (!view || view.w <= 0 || view.h <= 0 || areaW <= 0 || areaH <= 0)
+        return null;
+    const cw = screenW - view.w, ch = screenH - view.h;
+    let w = screenW, h = screenH;
+    if (areaW / areaH > view.w / view.h)
+        w = Math.round(cw + view.h * areaW / areaH);
+    else
+        h = Math.round(ch + view.w * areaH / areaW);
+    w = Math.max(640, w);
+    h = Math.max(480, h);
+    return Math.abs(w - screenW) > 4 || Math.abs(h - screenH) > 4 ? [w, h] : null;
+}
 export function switchCrop(areaW, areaH, screenW, screenH, view) {
     const v = view && view.w > 0 && view.h > 0 ? view : {x: 0, y: 0, w: screenW, h: screenH};
     const scale = Math.min(areaW / v.w, areaH / v.h);
@@ -218,8 +234,11 @@ export async function runGame(opts) {
             const box = canvas.parentElement;
             if (box)
                 box.style.overflow = 'hidden';
+            // (the desktop around the map hidden)
+            const v = mapView, k = c.scale;
+            const clip = v ? `inset(${v.y * k}px ${(screenW - v.x - v.w) * k}px ${(screenH - v.y - v.h) * k}px ${v.x * k}px)` : '';
             Object.assign(canvas.style, {position: 'absolute', left: c.left + 'px', top: c.top + 'px',
-                                         width: (screenW * c.scale) + 'px', height: (screenH * c.scale) + 'px'});
+                                         width: (screenW * k) + 'px', height: (screenH * k) + 'px', clipPath: clip});
             shown = c.scale * dpr();
             rendering();
             cursorCache.clear();
@@ -598,8 +617,14 @@ export async function runGame(opts) {
     const host = {
         host_switch_view: (x, y, w, h) => {
             mapView = w > 0 && h > 0 ? Object.freeze({x, y, w, h}) : null;
-            if (cropped)
+            if (cropped) {
                 fit();
+                // (the map given the area's shape: the desktop resized once
+                // the map's place is known, the game laying it out again)
+                const want = follows && !small && switchDesktopFor(...area(), screenW, screenH, mapView);
+                if (want)
+                    push(EV.RESIZE, 0, want[0], want[1]);
+            }
         },
         host_switch_focus: (x,y)=>{if(switchEnabled)switchFocus=Object.freeze({x,y});},
         host_switch_map: (width,height,flat)=>{if(switchEnabled)switchMap=Object.freeze({width,height,flat:!!flat});},

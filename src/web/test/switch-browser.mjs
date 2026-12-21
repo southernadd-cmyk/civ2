@@ -134,14 +134,21 @@ try{
  // CVUX02: only the main map shown, filling the game's side of the page
  await wait('!!window.civ2SwitchView');
  {
-   const r=await evaluate(`(()=>{const v=window.civ2SwitchView,c=document.querySelector('#screen').getBoundingClientRect(),
-     g=document.querySelector('#game').getBoundingClientRect();return {v,c:[c.left,c.top,c.width],g:[g.left,g.top,g.width,g.height]};})()`);
-   const {v}=r,[cl,ct,cw]=r.c,[gl,gt,gw,gh]=r.g,k=cw/v.screenW;
-   const left=cl+v.x*k-gl,top=ct+v.y*k-gt,w=v.w*k,h=v.h*k;
-   const info=JSON.stringify({view:v,shownAt:[left,top,w,h].map(Math.round),game:[gw,gh].map(Math.round)});
-   assert.ok(left>=-1&&top>=-1&&left+w<=gw+1&&top+h<=gh+1,'Map not inside the game area '+info);
-   assert.ok(Math.abs(w-gw)<=2||Math.abs(h-gh)<=2,'Map does not fill the game area '+info);
-   console.log('Map only:',info);
+   // (the map placed at once; given the area's shape once the game has laid
+   // it out again: both sides filled)
+   const measure=async()=>{
+     const r=await evaluate(`(()=>{const v=window.civ2SwitchView,c=document.querySelector('#screen').getBoundingClientRect(),
+       g=document.querySelector('#game').getBoundingClientRect();return {v,c:[c.left,c.top,c.width],g:[g.left,g.top,g.width,g.height]};})()`);
+     const {v}=r,[cl,ct,cw]=r.c,[gl,gt,gw,gh]=r.g,k=cw/v.screenW;
+     const left=cl+v.x*k-gl,top=ct+v.y*k-gt,w=v.w*k,h=v.h*k;
+     return {left,top,w,h,gw,gh,info:JSON.stringify({view:v,shownAt:[left,top,w,h].map(Math.round),game:[gw,gh].map(Math.round)})};
+   };
+   let m=await measure();
+   assert.ok(m.left>=-1&&m.top>=-1&&m.left+m.w<=m.gw+1&&m.top+m.h<=m.gh+1,'Map not inside the game area '+m.info);
+   assert.ok(Math.abs(m.w-m.gw)<=2||Math.abs(m.h-m.gh)<=2,'Map does not fill the game area '+m.info);
+   for(let end=Date.now()+8000;Date.now()<end&&!(Math.abs(m.w-m.gw)<=8&&Math.abs(m.h-m.gh)<=8);){await sleep(250);m=await measure();}
+   assert.ok(Math.abs(m.w-m.gw)<=8&&Math.abs(m.h-m.gh)<=8,'Map not given the area\'s shape '+m.info);
+   console.log('Map only:',m.info);
  }
  await shot('map-only');
  // CVQA03: inspect actual revealed terrain, move to a known land tile,

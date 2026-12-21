@@ -2,7 +2,7 @@
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
 import assert from 'node:assert/strict';
-import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
+import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, switchDesktopFor, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
 import {unzip, unzipBlob, zip as makeZip, crc32} from '../zip.js';
 import {savesKind, playerFiles, importPath, savesToImport} from '../saves.js';
@@ -83,6 +83,10 @@ assert.deepEqual(smallDesktop(844, 390, 3), [999, 480, 2]);       // (not 1039: 
 assert.deepEqual(switchCrop(500, 400, 1000, 800, null), {scale: 0.5, left: 0, top: 0});
 assert.deepEqual(switchCrop(600, 400, 1000, 800, {x: 100, y: 50, w: 400, h: 400}), {scale: 1, left: 0, top: -50});
 assert.deepEqual(switchCrop(400, 600, 1000, 800, {x: 0, y: 20, w: 200, h: 200}), {scale: 2, left: 0, top: 60});
+// switchDesktopFor: the CI page's (730 x 800, the map 526 x 743): widened to 882
+assert.deepEqual(switchDesktopFor(730, 800, 730, 800, {x: 11, y: 47, w: 526, h: 743}), [882, 800]);
+assert.equal(switchDesktopFor(730, 800, 882, 800, {x: 11, y: 47, w: 678, h: 743}), null);
+assert.deepEqual(switchDesktopFor(400, 800, 1000, 800, {x: 0, y: 0, w: 800, h: 700}), [1000, 1700]);
 assert.deepEqual(smallDesktop(667, 375, 2), [854, 480, 2]);
 assert.deepEqual(smallDesktop(768, 1024, 2), [768, 1024, 2]);
 assert.deepEqual(smallDesktop(360, 640, 1), [640, 1138, 1]);
