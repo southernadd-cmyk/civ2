@@ -15,6 +15,28 @@ void host_switch_city(int slot, int id, const char *name, int x, int y, int size
                       int food, int shields, int trade, int science, int tax, int building);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_found")))
 void host_switch_found(int available);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_view")))
+void host_switch_view(int x, int y, int w, int h);
+// The main map's drawing area in desktop pixels (the switch edition shows
+// only it), told when it changes; 0 x 0 while the map has no window
+static void switch_view() {
+  static int last[4] = {-1, -1, -1, -1};
+  MapView &mv = map_views_block.map_view_recs[0];
+  NativeWindow *nw = mv.window.native_wnd;
+  int r[4] = {0, 0, 0, 0};
+  if (nw && nw->hwnd && IsWindowVisible(nw->hwnd)) {
+    POINT p = {(LONG)(i32)mv.client_rect, (LONG)mv.client_top};
+    ClientToScreen(nw->hwnd, &p);
+    r[0] = p.x; r[1] = p.y;
+    r[2] = (int)mv.client_right - (int)(i32)mv.client_rect;
+    r[3] = (int)mv.client_bottom - mv.client_top;
+    if (r[2] <= 0 || r[3] <= 0) r[0] = r[1] = r[2] = r[3] = 0;
+  }
+  if (r[0] != last[0] || r[1] != last[1] || r[2] != last[2] || r[3] != last[3]) {
+    for (int i = 0; i < 4; ++i) last[i] = r[i];
+    host_switch_view(r[0], r[1], r[2], r[3]);
+  }
+}
 static bool switch_can_found(int slot) {
   const Unit &u = units[slot];
   if (unit_types[u.type].role != ROLE_SETTLE || !map_in_bounds(u.x,u.y) ||
@@ -234,6 +256,7 @@ static bool switch_command(int phase) {
   return false;
 }
 static void switch_state(int phase) {
+  switch_view();
   int slot = game.active_unit;
   if (phase == 1 && slot >= 0 && slot < game.num_units && slot < 2048 &&
       units[slot].id != 0 && units[slot].owner >= 0 && units[slot].owner < 8 && units[slot].owner == *(i8 *)&human_civ) {

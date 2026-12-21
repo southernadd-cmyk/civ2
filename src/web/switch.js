@@ -284,7 +284,7 @@ export function installSwitch() {
 .switch-edition{--sw-side: min(47vw, 680px);--sw-gold:#f5ce7c;background:#151c22;}
 .switch-edition body{overflow:hidden;overscroll-behavior:none;}
 .switch-edition #game,.switch-edition #front{right:var(--sw-side);}
-.switch-edition #screen{max-width:100%;max-height:100%;object-fit:contain;}
+/* (#screen: placed and sized by host.js, switchCrop: the main map alone fills the area) */
 .switch-edition #loading{right:var(--sw-side);}
 #switch-panel{position:fixed;inset:0 0 0 auto;width:var(--sw-side);box-sizing:border-box;z-index:10;
 background:linear-gradient(145deg,#28353c,#111a22 75%);color:#fff9e9;border-left:3px solid #a48b56;
@@ -425,6 +425,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #sw-map header,#sw-city-view header,#sw-research-view header{color:#f4c96b;font-weight:800;}
 .sw-city-stat,.sw-research-project{background:#17232d;border-color:#526779;border-radius:9px;}
 @media(max-width:760px){.switch-edition{--sw-side:min(52vw,620px);}#switch-panel{padding:10px;gap:7px;}#switch-panel button{font-size:clamp(17px,2.2vw,24px);}}
+/* CVUX02: the start screen and the panel on short and narrow pages */
+.sw-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+#switch-status{font-weight:600;color:#bdc9d2;}
+#switch-panel button{display:flex;align-items:center;font-size:clamp(16px,min(1.9vw,3.3vh),29px);padding:.2em .7em;line-height:1.12;}
+#switch-panel button.switch-focus:before{flex:none;margin-right:.35em;}
+#switch-choices{display:flex;flex-direction:column;}#switch-choices>button{flex:0 1 clamp(56px,13vh,110px);}
+#sw-title-art{container-type:size;}
+.sw-title-mark h1{font-size:clamp(26px,min(9cqw,15cqh),104px);letter-spacing:.02em;overflow-wrap:normal;}
+.sw-title-mark span,.sw-title-mark p{font-size:clamp(11px,min(2.6cqw,3.4cqh),22px);}
 @media(max-height:520px){#switch-panel{padding:8px;gap:5px;}.sw-brand{padding-bottom:4px;}.sw-context h1{font-size:1.1em;}#switch-panel button{padding:.25em .5em;}}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
@@ -434,7 +443,13 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
     let lastBattle=0, lastTurn='', lastDialog=0, dialogPage=0;
     let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
-    function sendCommand(s,cmd,cityId){if(window.civ2SwitchCommand?.(s.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
+    // The game republishes its state thousands of times a second, so a choice
+    // made after a scan delay is sent against the current state when that is
+    // still the same phase, turn, unit and tile as the choice was made for.
+    function sameMoment(a,b){const u=a?.unit,v=b?.unit;return !!a&&!!b&&a.phase===b.phase&&a.turn===b.turn&&
+        (!u&&!v||!!u&&!!v&&u.id===v.id&&u.slot===v.slot&&u.x===v.x&&u.y===v.y&&u.movesUsed===v.movesUsed);}
+    function sendCommand(s,cmd,cityId){const now=window.civ2SwitchState,at=sameMoment(s,now)?now:s;
+        if(window.civ2SwitchCommand?.(at.generation,cmd,cityId))say('Order requested');else say('Order unavailable. Try again.');}
     function refresh(){
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         const launch=visible(start);
@@ -618,7 +633,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         signature=key;choices=list;scan.reset(true);lastTick=performance.now();buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;if(label&&!scan.parked&&!scan.brake){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:'Choice '+(scan.index+1)+' of '+choices.length}));}else status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
     function change(patch){p=preferences(p,patch);if(standalone){try{localStorage.setItem('civ2-switch-settings',JSON.stringify(p));}catch{}}scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);

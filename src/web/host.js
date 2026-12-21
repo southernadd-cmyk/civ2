@@ -110,6 +110,34 @@ export function smallDesktop(cssW, cssH, dpr) {
     return [w, h, Math.max(1, Math.min(2, Math.round(Math.min(cssW / w, cssH / h) * dpr)))];
 }
 
+// The switch edition shows only the main map: the desktop (screenW x
+// screenH desktop pixels) scaled and placed so that the map's drawing area
+// (view: {x, y, w, h} desktop pixels) fills as much of the area (areaW x
+// areaH CSS pixels) as it can, centred -> {scale: CSS pixels per desktop
+// pixel, left, top: the desktop's corner in the area}; no view: the whole
+// desktop fitted
+// ... and the desktop that would give the map the area's shape: the
+// desktop's other parts (menu, frames, the status windows: chrome) kept,
+// the map widened or heightened -> [w, h], or null: already so (within 4)
+export function switchDesktopFor(areaW, areaH, screenW, screenH, view) {
+    if (!view || view.w <= 0 || view.h <= 0 || areaW <= 0 || areaH <= 0)
+        return null;
+    const cw = screenW - view.w, ch = screenH - view.h;
+    let w = screenW, h = screenH;
+    if (areaW / areaH > view.w / view.h)
+        w = Math.round(cw + view.h * areaW / areaH);
+    else
+        h = Math.round(ch + view.w * areaH / areaW);
+    w = Math.max(640, w);
+    h = Math.max(480, h);
+    return Math.abs(w - screenW) > 4 || Math.abs(h - screenH) > 4 ? [w, h] : null;
+}
+export function switchCrop(areaW, areaH, screenW, screenH, view) {
+    const v = view && view.w > 0 && view.h > 0 ? view : {x: 0, y: 0, w: screenW, h: screenH};
+    const scale = Math.min(areaW / v.w, areaH / v.h);
+    return {scale, left: (areaW - v.w * scale) / 2 - v.x * scale, top: (areaH - v.h * scale) / 2 - v.y * scale};
+}
+
 // ARGB (the game's 0xAARRGGBB words) -> the canvas's RGBA bytes, opaque
 export function argbToRgba(src, dst, n) {
     for (let i = 0; i < n; i++) {
@@ -185,12 +213,38 @@ export async function runGame(opts) {
     // (the whole image put again after rows alone were: present)
     let wholeTimer = 0;
     const dpr = () => window.devicePixelRatio || 1;
-    const viewport = () => [Math.floor(window.innerWidth * dpr()), Math.floor(window.innerHeight * dpr())];
+    // (the switch edition: the game has the page beside its panel, and shows
+    // only the main map, switchCrop)
+    const cropped = new URLSearchParams(window.location.search).get('switch') === '1';
+    let mapView = null;
+    const area = () => {
+        const box = cropped && canvas.parentElement;
+        return box && box.clientWidth > 0 && box.clientHeight > 0
+            ? [box.clientWidth, box.clientHeight] : [window.innerWidth, window.innerHeight];
+    };
+    const viewport = () => area().map((n) => Math.floor(n * dpr()));
     // (whole device pixels for each of the canvas's: crisp; else smoothed)
     const rendering = () => {
         canvas.style.imageRendering = shown >= density && shown % density === 0 ? '' : 'auto';
     };
     const fit = () => {
+        if (cropped) {
+            const [aw, ah] = area();
+            const c = switchCrop(aw, ah, screenW, screenH, mapView);
+            const box = canvas.parentElement;
+            if (box)
+                box.style.overflow = 'hidden';
+            // (the desktop around the map hidden)
+            const v = mapView, k = c.scale;
+            const clip = v ? `inset(${v.y * k}px ${(screenW - v.x - v.w) * k}px ${(screenH - v.y - v.h) * k}px ${v.x * k}px)` : '';
+            Object.assign(canvas.style, {position: 'absolute', left: c.left + 'px', top: c.top + 'px',
+                                         width: (screenW * k) + 'px', height: (screenH * k) + 'px', clipPath: clip});
+            shown = c.scale * dpr();
+            rendering();
+            cursorCache.clear();
+            applyCursor();
+            return;
+        }
         const [vw, vh] = viewport();
         let s = Math.min(vw / screenW, vh / screenH);
         // (whole device pixels each where it fits; a phone's desktop fills its page)
@@ -221,17 +275,29 @@ export async function runGame(opts) {
         setDensity(1);
         fit();
     };
-    window.addEventListener('resize', () => {
+    const resized = () => {
         fit();
-        if (follows && small && smallScreen()) {
+        if (follows && small && smallScreen(...area())) {
             // (the game keeps the density it opened with: the desktop that many times)
-            const [w, h] = smallDesktop(window.innerWidth, window.innerHeight, dpr());
+            const [w, h] = smallDesktop(...area(), dpr());
             push(EV.RESIZE, 0, w * small, h * small);
         } else if (follows) {
             const [vw, vh] = viewport();
             push(EV.RESIZE, 0, Math.max(vw, 640), Math.max(vh, 480));
         }
-    });
+    };
+    window.addEventListener('resize', resized);
+    // (the switch edition: its game's area changes with the panel's layout too)
+    if (cropped && canvas.parentElement && window.ResizeObserver) {
+        let last = '';
+        new ResizeObserver(() => {
+            const a = area().join('x');
+            if (a !== last) {
+                last = a;
+                resized();
+            }
+        }).observe(canvas.parentElement);
+    }
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden)
             push(EV.EXPOSED);
@@ -496,6 +562,10 @@ export async function runGame(opts) {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
         });
     if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchView', {
+            configurable: true, get: () => mapView && Object.freeze({...mapView, screenW, screenH})
+        });
+    if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchFocus', {
             configurable: true, get: () => switchFocus && Object.freeze({...switchFocus})
         });
@@ -545,6 +615,17 @@ export async function runGame(opts) {
             }
         });
     const host = {
+        host_switch_view: (x, y, w, h) => {
+            mapView = w > 0 && h > 0 ? Object.freeze({x, y, w, h}) : null;
+            if (cropped) {
+                fit();
+                // (the map given the area's shape: the desktop resized once
+                // the map's place is known, the game laying it out again)
+                const want = follows && !small && switchDesktopFor(...area(), screenW, screenH, mapView);
+                if (want)
+                    push(EV.RESIZE, 0, want[0], want[1]);
+            }
+        },
         host_switch_focus: (x,y)=>{if(switchEnabled)switchFocus=Object.freeze({x,y});},
         host_switch_map: (width,height,flat)=>{if(switchEnabled)switchMap=Object.freeze({width,height,flat:!!flat});},
         host_switch_moved: (id,x,y)=>{if(switchEnabled)switchMoved=Object.freeze({serial:++moveSerial,id,x,y});},
@@ -603,8 +684,8 @@ export async function runGame(opts) {
             return 1;
         },
         host_open_maximized_window: (pw, ph, scale) => {
-            if (scale < 1 && smallScreen()) {
-                const [w, h, k] = smallDesktop(window.innerWidth, window.innerHeight, dpr());
+            if (scale < 1 && smallScreen(...area())) {
+                const [w, h, k] = smallDesktop(...area(), dpr());
                 small = k;
                 setDesktop(w, h);
                 follows = true;
