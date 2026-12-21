@@ -115,6 +115,12 @@ try{
  assert.ok(seen.has('Your Tribe'));
  assert.ok(seen.has('Choose Your City Style'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
+ // Load-time evidence: what the start waited for from the site's art.
+ console.log('Art at first unit turn:',JSON.stringify(await evaluate(`(()=>{const d=window.civ2ArtDemand||[],h=window.civ2Hd||{};
+   const got=performance.getEntriesByType('resource').filter(e=>e.name.includes('/hd/f/'));
+   return {hdFiles:h.files,hdMB:+(h.bytes/1e6).toFixed(1),demanded:d.length,demandedFirstMs:d[0]?.[1],demandedLastMs:d.at(-1)?.[1],
+     fetchedFiles:got.length,fetchedMB:+(got.reduce((n,e)=>n+e.decodedBodySize,0)/1e6).toFixed(1),nowMs:Math.round(performance.now()),
+     demandList:d.map(x=>x[0])};})()`)));
  // CVQA03: inspect actual revealed terrain, move to a known land tile,
  // then found a city. Reads are observations only; all actions use keys.
  const state=()=>evaluate('window.civ2SwitchState');

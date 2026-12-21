@@ -531,42 +531,54 @@ function savesControls(store) {
 // The art (data/native/hd: hd/pictures.txt and its pictures), OpenCiv2's
 // own heralds (data/native/heralds: heralds/...), historical leaders'
 // portraits (data/native/portraits: portraits/leader-ID.webp) and HD pictures
-// (data/native/hd-extra: hd-extra/...), on the site as one file, hd/art.bin,
-// its files one after another as hd/index.json lists them ([path, size]
-// each) -> [[path, bytes]], put where hd.c looks for them (CIV2_DATA/hd,
-// CIV2_DATA/heralds, CIV2_DATA/portraits, CIV2_DATA/hd-extra)
-// (onProgress(done, total): its bytes as they come)
-async function fetchArt(onProgress = null) {
-    const index = await fetch('hd/index.json').then((r) => {
-        if (!r.ok)
-            throw new Error('hd/index.json: ' + r.status);
-        return r.json();
-    });
-    const r = await fetch('hd/art.bin');
-    if (!r.ok)
-        throw new Error('hd/art.bin: ' + r.status);
-    let bytes;
-    if (onProgress && r.body) {
-        const total = index.reduce((n, [, size]) => n + size, 0), parts = [];
-        let got = 0;
-        for (const reader = r.body.getReader();;) {
-            const {done, value} = await reader.read();
-            if (done)
-                break;
-            parts.push(value);
-            got += value.length;
-            onProgress(got, total);
-        }
-        bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-    } else {
-        bytes = new Uint8Array(await r.arrayBuffer());
+// (data/native/hd-extra: hd-extra/...), listed in hd/index.json ([path,
+// size] each), each file on the site as hd/f/<path> (and all of them, one
+// after another, as hd/art.bin, for other tools).  The game waits only for
+// what it draws: its lists (pictures.txt, heralds.txt) are put in at the
+// start, every picture is a lazy file (wasi.js, putLazy) fetched when the
+// game is about to read it (hd.c, video.c: host_file_ready), and the rest
+// come in the background, a few at a time and at low priority, so that a
+// picture the game asks for goes ahead of them.
+const artEager = (path) => /\.txt$/i.test(path);
+const artUrl = (path) => 'hd/f/' + path.split('/').map(encodeURIComponent).join('/');
+const artGot = new Map();       // path -> promise of its bytes
+// window.civ2ArtDemand: the pictures the game asked for before they had
+// come, in order, with when (tests: what a start waits for)
+window.civ2ArtDemand = [];
+function artFetch(path, priority = 'high') {
+    let p = artGot.get(path);
+    if (!p) {
+        if (priority === 'high')
+            window.civ2ArtDemand.push([path, Math.round(performance.now())]);
+        p = fetch(artUrl(path), {priority}).then((r) => {
+            if (!r.ok)
+                throw new Error(path + ': ' + r.status);
+            return r.arrayBuffer();
+        }).then((b) => new Uint8Array(b));
+        artGot.set(path, p);
+        p.catch(() => artGot.delete(path));
     }
-    let at = 0;
-    const files = index.map(([path, size]) => [path, bytes.subarray(at, (at += size))]);
-    if (at !== bytes.length)
-        throw new Error('hd/art.bin is not as hd/index.json says');
-    return files;
+    return p;
 }
+// The rest of the art fetched in the background (index: hd/index.json's),
+// once; resolves when all of it has come or failed (artIdle)
+let artBackgroundP = null;
+function artBackground(index) {
+    if (!artBackgroundP) {
+        const queue = index.map(([path]) => path).filter((path) => !artEager(path));
+        const worker = async () => {
+            for (let path; (path = queue.shift());)
+                await artFetch(path, 'low').catch(() => {});
+        };
+        artBackgroundP = Promise.all([1, 2, 3, 4].map(worker));
+    }
+    return artBackgroundP;
+}
+let artIdleResolve;
+const artIdleP = new Promise((r) => (artIdleResolve = r));
+// (when the art no longer needs the network: OpenCiv2's music and wonder
+// movies, which the game does not wait for, are fetched after it)
+const artIdle = () => artIdleP;
 
 const latin = new TextDecoder('windows-1252');
 
@@ -648,17 +660,19 @@ const siteBytes = (url, counted = true) => once(url, (u) => fetch(u).then((r) =>
         throw new Error(u.split('/').pop() + ': ' + r.status);
     return r.arrayBuffer();
 }).then((b) => new Uint8Array(b)), counted);
-// the HD graphics' art (fetchArt), its bytes counted as they come
-const siteArt = () => once('hd/art.bin', () => mark('hd', fetchArt((done, total) => {
-    loads.bytes += done - loads.artDone;
-    loads.artDone = done;
-    loads.artTotal = total;
-    loadsMoved();
-})).catch((e) => {
-    loads.bytes -= loads.artDone;
-    loads.artDone = loads.artTotal = 0;
-    throw e;
-}));
+// the HD graphics' art: its index and its lists (artEager) fetched ->
+// {index, eager: [[path, bytes]]}; the rest then fetched in the background
+// (artBackground), after which artIdle
+const siteArt = () => once('hd/index.json', () => mark('hd', fetch('hd/index.json').then((r) => {
+    if (!r.ok)
+        throw new Error('hd/index.json: ' + r.status);
+    return r.json();
+}).then(async (index) => {
+    const eager = await Promise.all(index.filter(([path]) => artEager(path))
+        .map(([path]) => artFetch(path).then((b) => [path, b])));
+    artBackground(index).then(artIdleResolve);
+    return {index, eager};
+})));
 
 // Those downloads as they come (the start screen's line, a first start's
 // bar): the art's bytes, the other files the start waits for (url -> come)
@@ -704,12 +718,14 @@ function preloadStore(store) {
 // them in the game's files
 function siteFiles(keys, hd) {
     const have = new Set(keys.map((k) => k.toUpperCase()));
-    loads.art = loads.art || hd;
     const all = (names, get) => Promise.all(names.map((n) => get(n).then((b) => [n, b])));
     const art = hd ? siteArt().catch((e) => {
         console.error(e);
+        artIdleResolve();
         return null;
     }) : Promise.resolve(null);
+    if (!hd)
+        artIdleResolve();
     const texts = siteJson('data/text/index.json')
         .then((names) => all(names.filter((n) => !have.has(n)), (n) => siteGz('data/text/' + n + '.gz')));
     const sounds = siteJson('data/sound/index.json').then((names) => all(
@@ -728,11 +744,12 @@ function siteFiles(keys, hd) {
 // (names: the game's files' names, with GAME/)
 function siteExtras(names, hd) {
     const have = new Set(names.map((k) => k.toUpperCase()));
-    const music = siteJson('data/music/index.json').then((list) => Promise.all(list.filter((n) => {
+    // (after the art: artIdle; the game waits for the art, not for these)
+    const music = artIdle().then(() => siteJson('data/music/index.json')).then((list) => Promise.all(list.filter((n) => {
         const track = (GAME + '/MUSIC/' + n.slice(0, -4)).toUpperCase();
         return hd || (!have.has(track + '.OGG') && !have.has(track + '.WAV'));
     }).map((n) => siteBytes('data/music/' + n, false).then((b) => [n, b]))));
-    const wonders = siteJson('data/wonders/index.json').then((list) => list
+    const wonders = artIdle().then(() => siteJson('data/wonders/index.json')).then((list) => list
         .filter((nn) => hd || !have.has((GAME + '/VIDEO/WONDER' + nn + '.AVI').toUpperCase()))
         .map((nn) => Promise.all([siteBytes('data/wonders/wonder' + nn + '.webp', false),
                                   siteBytes('data/wonders/wonder' + nn + '.ogg', false)]).then(([webp, ogg]) => [nn, webp, ogg])));
@@ -1001,9 +1018,14 @@ async function play(store) {
         const since = performance.now();
         status(t('web.loading_hd'));
         const art = await files.art;
-        for (const [path, bytes] of art || [])
-            fs.put(DATA + '/' + path, bytes);
-        window.civ2Hd = {files: art ? art.length : 0, bytes: art ? art.reduce((n, [, b]) => n + b.length, 0) : 0,
+        const eager = new Map(art ? art.eager : []);
+        for (const [path, size] of art ? art.index : []) {
+            if (eager.has(path))
+                fs.put(DATA + '/' + path, eager.get(path));
+            else
+                fs.putLazy(DATA + '/' + path, size, Date.now(), () => artFetch(path));
+        }
+        window.civ2Hd = {files: art ? art.index.length : 0, bytes: art ? art.index.reduce((n, [, b]) => n + b, 0) : 0,
                          loadMs: Math.round(performance.now() - since)};
         if (!art)
             console.warn('HD graphics: the site\'s art could not be loaded');
