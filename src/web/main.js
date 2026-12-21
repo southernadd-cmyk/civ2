@@ -540,15 +540,73 @@ function savesControls(store) {
 // come in the background, a few at a time and at low priority, so that a
 // picture the game asks for goes ahead of them.
 const artEager = (path) => /\.txt$/i.test(path);
+// The pictures a new game's start draws, fetched together while the start
+// screen is shown, before the game would ask for them one by one (from the
+// switch browser test's log: window.civ2ArtDemand, the art at the first
+// unit turn; a path the site's art lacks is left out)
+const ART_START = [
+    "hd/crop_file_terrain1_1,1,64,32.webp",
+    "hd/crop_file_terrain1_1,100,64,32.webp",
+    "hd/crop_file_terrain1_1,133,64,32.webp",
+    "hd/crop_file_terrain1_1,166,64,32.webp",
+    "hd/crop_file_terrain1_1,199,64,32.webp",
+    "hd/crop_file_terrain1_1,232,64,32.webp",
+    "hd/crop_file_terrain1_1,265,64,32.webp",
+    "hd/crop_file_terrain1_1,298,64,32.webp",
+    "hd/crop_file_terrain1_1,331,64,32.webp",
+    "hd/crop_file_terrain1_1,34,64,32.webp",
+    "hd/crop_file_terrain1_1,364,64,32.webp",
+    "hd/crop_file_terrain1_1,397,64,32.webp",
+    "hd/crop_file_terrain1_1,67,64,32.webp",
+    "hd/file_city.webp",
+    "hd/file_scredits.webp",
+    "hd/file_editoras.webp",
+    "hd/file_editorsa.webp",
+    "hd/file_editorsq.webp",
+    "hd/crop_resource_wonder.dll_gifs_20000_1,1,64,32.webp",
+    "hd/resource_tiles.dll_gifs_85.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_1,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_1,74,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_185,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_185,74,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_277,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_277,74,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_369,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_369,74,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_461,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_93,1,91,72.webp",
+    "hd/crop_resource_tiles.dll_gifs_85_93,74,91,72.webp",
+    "hd/resource_tiles.dll_gifs_86.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_134,200,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_134,398,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_134,68,34,34.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_2,200,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_2,398,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_2,68,34,34.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_200,200,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_200,68,34,34.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_266,200,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_266,68,34,34.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_332,68,34,34.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_68,200,64,64.webp",
+    "hd/crop_resource_tiles.dll_gifs_86_68,68,34,34.webp",
+    "hd/resource_tiles.dll_gifs_90.webp",
+    "hd/resource_civ2.exe_14_1.webp",
+    "hd/resource_civ2art.dll_gifs_999.webp",
+    "hd/resource_intro.dll_gifs_901.webp",
+    "hd/resource_intro.dll_gifs_902.webp",
+    "hd/resource_intro.dll_gifs_903.webp",
+    "hd/resource_intro.dll_gifs_904.webp",
+];
 const artUrl = (path) => 'hd/f/' + path.split('/').map(encodeURIComponent).join('/');
 const artGot = new Map();       // path -> promise of its bytes
 // window.civ2ArtDemand: the pictures the game asked for before they had
 // come, in order, with when (tests: what a start waits for)
 window.civ2ArtDemand = [];
-function artFetch(path, priority = 'high') {
+function artFetch(path, priority = 'high', demand = priority === 'high') {
     let p = artGot.get(path);
     if (!p) {
-        if (priority === 'high')
+        if (demand)
             window.civ2ArtDemand.push([path, Math.round(performance.now())]);
         p = fetch(artUrl(path), {priority}).then((r) => {
             if (!r.ok)
@@ -574,6 +632,10 @@ function artBackground(index) {
     }
     return artBackgroundP;
 }
+// (the background waits for the game's first frame: until then a start
+// has the connection to itself)
+let artFrameResolve;
+const artFrameP = new Promise((r) => (artFrameResolve = r));
 let artIdleResolve;
 const artIdleP = new Promise((r) => (artIdleResolve = r));
 // (when the art no longer needs the network: OpenCiv2's music and wonder
@@ -668,9 +730,10 @@ const siteArt = () => once('hd/index.json', () => mark('hd', fetch('hd/index.jso
         throw new Error('hd/index.json: ' + r.status);
     return r.json();
 }).then(async (index) => {
-    const eager = await Promise.all(index.filter(([path]) => artEager(path))
-        .map(([path]) => artFetch(path).then((b) => [path, b])));
-    artBackground(index).then(artIdleResolve);
+    const start = new Set(ART_START);
+    const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path))
+        .map(([path]) => artFetch(path, 'high', false).then((b) => [path, b])));
+    artFrameP.then(() => artBackground(index)).then(artIdleResolve);
     return {index, eager};
 })));
 
@@ -1141,6 +1204,7 @@ async function play(store) {
         code = await runGame({wasm: site.wasm, fs,
                               onFrame: () => {
                                   timing.frame = Math.round(performance.now());
+                                  artFrameResolve();
                                   setTimeout(shown, PICTURE_MS);
                               }, onPicture: shown, canvas, args, env, messageBox, codepage: gameLang.codepage,
                               stats: window.civ2Stats, relay: relayAddress,
