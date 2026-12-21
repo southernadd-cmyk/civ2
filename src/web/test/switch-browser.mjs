@@ -196,7 +196,10 @@ try{
      // Informational notices acknowledged with Continue: tutorial tips, the
      // save confirmation, and the difficulty/leader summary the native game
      // shows after loading a saved game.
-     const notice=/^(Civ Tutorial|Game saved\.?$|Difficulty Level:)/i.test(dialog.title);
+     // (and any message whose only choice is Continue: the game's random
+     // reports, e.g. Bede's history of the richest civilizations)
+     const notice=/^(Civ Tutorial|Game saved\.?$|Difficulty Level:)/i.test(dialog.title)||
+       (dialog.choices.length===1&&dialog.choices[0].label==='Continue');
      if(notice&&dialog.choices.some(c=>c.label==='Continue')){
        await chooseAcrossPages(/^Continue$/);
      }else if(/Which discovery should/i.test(dialog.title)){
@@ -261,7 +264,9 @@ try{
      if(await evaluate(completed)){moved=true;break;}
      const dialog=await evaluate('window.civ2SwitchDialog');
      if(dialog){
-       assert.ok(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'),'Unexpected movement dialog '+JSON.stringify(dialog));
+       // (tutorial tips, and the game's random Continue-only reports: a village's scrolls, ...)
+       assert.ok((/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'))||
+         (dialog.choices.length===1&&dialog.choices[0].label==='Continue'),'Unexpected movement dialog '+JSON.stringify(dialog));
        await select(/^Continue$/);
        await wait('window.civ2SwitchDialog?.id!=='+dialog.id,15000);
      }else await sleep(250);
