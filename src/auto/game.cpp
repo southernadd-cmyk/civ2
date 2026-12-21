@@ -109,6 +109,11 @@ void host_switch_health(const char *name,int hp,int max_hp,int moves);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_turn")))
 void host_switch_turn(int turn,int human);
 static void switch_state(int phase);
+static int switch_focus_x = -1, switch_focus_y = -1, switch_focus_unit_id = 0;
+extern "C" __attribute__((import_module("host"), import_name("host_switch_focus")))
+void host_switch_focus(int x,int y);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_map")))
+void host_switch_map(int width,int height,int flat);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_command")))
 int host_switch_command(int phase, int turn, int slot, int id, int x, int y);
 static bool switch_save(int cmd) {
@@ -162,13 +167,32 @@ static bool switch_command(int phase) {
   if (phase != 1 || slot < 0 || slot >= game.num_units || slot >= 2048 ||
       moving_units_mode != 1 || !blink.unit_active ||
       !units[slot].id || units[slot].owner != *(i8 *)&human_civ ||
-      !unit_is_selectable(slot) || unit_moves_left(slot) <= 0 ||
+      !unit_is_selectable(slot) ||
       (units[slot].flags & UNITF_AUTOMATED)) return false;
   const Unit &u = units[slot];
   int cmd = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  if (cmd >= 16 && cmd <= 23) {
+    // Map browsing changes only the native map viewport. It never issues a unit order.
+    static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
+    static const int dy[8] = {-2,-1,0,1,2,1,0,-1};
+    int dir=cmd-16, x=map_wrap_x(switch_focus_x+dx[dir]), y=switch_focus_y+dy[dir];
+    if (switch_focus_x<0 || switch_focus_y<0 || !map_in_bounds(x,y) ||
+        !(tile_at(x,y)->visible & (1u << (unsigned)u.owner))) return false;
+    switch_focus_x=x; switch_focus_y=y;
+    mapview_center_if_moved(x,y);
+    switch_state(1);
+    return true;
+  }
+  if (cmd == 24) {
+    switch_focus_x=u.x; switch_focus_y=u.y;
+    mapview_center_if_moved(u.x,u.y);
+    switch_state(1);
+    return true;
+  }
   if(cmd==14 || cmd==15) return switch_save(cmd);
   if(cmd>=1000) return switch_economy(cmd);
   if (cmd >= 1 && cmd <= 8) {
+    if (unit_moves_left(slot) <= 0) return false;
     // Compass commands use the engine's own staggered-grid direction tables.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
     static const int dy[8] = {-2,-1,0,1,2,1,0,-1};
@@ -181,9 +205,11 @@ static bool switch_command(int phase) {
         unit_move_dir(slot,dir,3);
         // The unit may have exhausted its moves and cease to be active.
         // Publish its actual surviving position, not the requested target.
-        if(slot<game.num_units && units[slot].id==old_id &&
-           (units[slot].x!=old_x || units[slot].y!=old_y))
-          host_switch_moved(old_id,units[slot].x,units[slot].y);
+        if(slot<game.num_units && units[slot].id==old_id) {
+          if(units[slot].x!=old_x || units[slot].y!=old_y)
+            host_switch_moved(old_id,units[slot].x,units[slot].y);
+          switch_focus_unit_id=old_id; switch_focus_x=units[slot].x; switch_focus_y=units[slot].y;
+        }
         return true;
       }
     }
@@ -210,8 +236,13 @@ static void switch_state(int phase) {
   if (phase == 1 && slot >= 0 && slot < game.num_units && slot < 2048 &&
       units[slot].id != 0 && units[slot].owner >= 0 && units[slot].owner < 8 && units[slot].owner == *(i8 *)&human_civ) {
     const Unit &u = units[slot];
+    if (switch_focus_unit_id != u.id) {
+      switch_focus_unit_id=u.id; switch_focus_x=u.x; switch_focus_y=u.y;
+    }
     host_switch_state(phase, game.turn, slot, u.id, u.type,
                       u.x, u.y, u.owner, u.moves_used, u.orders);
+    host_switch_focus(switch_focus_x,switch_focus_y);
+    host_switch_map(map.width,map.height,map.flat);
     char name[1024]={0};
     str_append_string_id(name,unit_types[u.type].name);
     host_switch_health(name,unit_hp_remaining(slot),unit_max_hp(slot),unit_moves_left(slot));
@@ -219,10 +250,11 @@ static void switch_state(int phase) {
     switch_cities();
     switch_research_options();
     switch_empire();
-    // Only describe terrain at the player's own unit and nearby discovered tiles.
+    // Describe the focused neighborhood only; knowledge remains fog-limited.
     for (int dy = -2; dy <= 2; ++dy) {
       for (int dx = -2; dx <= 2; ++dx) {
-        int x = u.x + dx, y = u.y + dy;
+        int y = switch_focus_y + dy;
+        int x = map_wrap_x(switch_focus_x + dx);
         if (((x ^ y) & 1) || !map_in_bounds(x,y)) continue;
         const Tile *tile = tile_at(x,y);
         if (tile->visible & (1u << (unsigned)u.owner))
