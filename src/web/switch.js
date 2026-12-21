@@ -284,7 +284,7 @@ export function installSwitch() {
 .switch-edition{--sw-side: min(47vw, 680px);--sw-gold:#f5ce7c;background:#151c22;}
 .switch-edition body{overflow:hidden;overscroll-behavior:none;}
 .switch-edition #game,.switch-edition #front{right:var(--sw-side);}
-.switch-edition #screen{max-width:100%;max-height:100%;object-fit:contain;}
+/* (#screen: placed and sized by host.js, switchCrop: the main map alone fills the area) */
 .switch-edition #loading{right:var(--sw-side);}
 #switch-panel{position:fixed;inset:0 0 0 auto;width:var(--sw-side);box-sizing:border-box;z-index:10;
 background:linear-gradient(145deg,#28353c,#111a22 75%);color:#fff9e9;border-left:3px solid #a48b56;
