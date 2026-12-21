@@ -329,6 +329,10 @@ try{
  assert.ok(await evaluate('window.civ2SwitchCities?.some(c=>c.id==='+city.id+')'),'Founded city missing next turn');
  await fit();await shot('next-turn');
  console.log('Verified next human turn:',await state());
+ // Neutral entry: a new turn starts at the command council, never inside a
+ // submenu left open on the previous turn.
+ await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Empire management")',30000);
+ assert.ok(!(await labels()).includes('Back to command council'),'New turn must open at the command council');
  // CVQA05: use the native file picker through the scanner. Advance the
  // simulation after saving so loading must restore an older real state.
  const savedTurn=(await state()).turn;

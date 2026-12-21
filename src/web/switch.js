@@ -434,7 +434,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         else {const s=window.civ2SwitchState;const tiles=window.civ2SwitchTiles||[]; const cities=window.civ2SwitchCities||[]; const empire=window.civ2SwitchEmpire; const production=window.civ2SwitchProduction||[], research=window.civ2SwitchResearch||[];key=s?.phase==='unit-input'?'unit:'+s.unit.id+':'+s.unit.x+':'+s.unit.y+':'+tiles.map(t=>tileLabel(t)).join('|'):'waiting';
             if(key.startsWith('unit:')){
-                const identity=s.unit.id+':'+s.unit.x+':'+s.unit.y;
+                // Neutral entry: a new turn returns to the command council even
+                // when the same unit is still active on the same tile.
+                const identity=s.turn+':'+s.unit.id+':'+s.unit.x+':'+s.unit.y;
                 if(identity!==unitKey){unitKey=identity;menu='orders';page=0;displayKey='';}
                 if(menu==='orders'){
                     list=[{label:'Move or attack',run:()=>{menu='move';page=0;signature='';refresh();}},
