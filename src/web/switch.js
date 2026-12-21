@@ -47,6 +47,14 @@ export function pageChoices(list,capacity,page){
     page=Math.min(Math.max(0,page),pages-1);
     return {items:own.slice(page*size,(page+1)*size),pages,page,fixed};
 }
+// The moves offered as Merlin offers its targets: up to `limit` listed
+// directly; more, grouped by the row they lead to (no group larger than
+// three) -> [{label, commands}] (one group each when direct)
+export const compassRows=Object.freeze([['Northward',[8,1,2]],['East or west',[7,3]],['Southward',[6,5,4]]]);
+export function compassGroups(commands,limit=4){
+    if(commands.length<=limit)return commands.map(c=>({label:null,commands:[c]}));
+    return compassRows.map(([label,row])=>({label,commands:row.filter(c=>commands.includes(c))})).filter(g=>g.commands.length);
+}
 // What the panel says when the game reports an order's outcome
 export function resultLabel(r){if(!r)return '';if(r.done)return 'Done';
     return ['That order is not possible now','No moves left','Not possible there','The game moved on. Choose again.'][r.reason]||'That order is not possible now';}
@@ -512,8 +520,18 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     list.push({label:'Center map on active unit',run:()=>sendCommand(s,24)},
                         {label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
                 }else if(menu==='move'){
-                    list=compassTiles(s.unit,tiles,window.civ2SwitchMap||{}).filter(d=>d.tile).map(d=>({label:unitCommands[d.command-1]+' — '+(terrainNames[d.tile.terrain]||'Unexplored'),command:d.command,run:()=>sendCommand(s,d.command)}));
-                    list.push({label:'Back to orders',fixed:true,run:()=>{menu='orders';page=0;signature='';refresh();}});
+                    const dests=compassTiles(s.unit,tiles,window.civ2SwitchMap||{}).filter(d=>d.tile);
+                    const move=d=>({label:unitCommands[d.command-1]+' — '+(terrainNames[d.tile.terrain]||'Unexplored'),command:d.command,run:()=>sendCommand(s,d.command)});
+                    // (page: 0 the directions or their rows; n the nth row's directions)
+                    const groups=compassGroups(dests.map(d=>d.command),Math.max(1,choiceCapacity(window.innerHeight)+1-2));
+                    if(page>0&&groups[page-1]?.label){
+                        list=groups[page-1].commands.map(c=>move(dests.find(d=>d.command===c)));
+                        list.push({label:'Other directions',fixed:true,run:()=>{page=0;signature='';refresh();}});
+                    }else{
+                        list=groups.map((g,i)=>g.label?{label:g.label+': '+g.commands.map(c=>unitCommands[c-1]).join(', '),
+                            run:()=>{page=i+1;signature='';refresh();}}:move(dests.find(d=>d.command===g.commands[0])));
+                        list.push({label:'Back to orders',fixed:true,run:()=>{menu='orders';page=0;signature='';refresh();}});
+                    }
                 }else{
                 list=tiles.map(t=>({label:tileLabel(t),run:()=>say(tileLabel(t))}));
                 list.push({label:'Repeat unit location',run:()=>say('Unit at '+s.unit.x+', '+s.unit.y)},

@@ -438,6 +438,9 @@ WINBOOL plat_file_dialog(OPENFILENAMEA *ofn, int save)
         SendMessageA(fd.name, EM_SETSEL, 0, -1);
 #ifdef __wasm__
     switch_file_publish(title);
+    /* (mirrored in the switch panel: the window itself hidden, not drawn over the map) */
+    if (switch_file_active)
+        ShowWindow(fd.dlg, SW_HIDE);
 #endif
     while (!fd.done) {
 #ifdef __wasm__

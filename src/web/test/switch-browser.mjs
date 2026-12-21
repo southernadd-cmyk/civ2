@@ -248,7 +248,10 @@ try{
      if(visible.some(l=>l.startsWith(prefix))){
        await selectAfterPause({test:l=>l.startsWith(prefix)});found=true;break;
      }
-     if(visible.some(l=>/^Other directions/.test(l)))await select(/^Other directions/);
+     // (more than four moves: the row holding this direction first)
+     const row=visible.find(l=>/^(Northward|East or west|Southward): /.test(l)&&l.split(': ')[1].split(', ').includes(directions[candidate.i]));
+     if(row)await select({test:l=>l===row});
+     else if(visible.some(l=>/^Other directions/.test(l)))await select(/^Other directions/);
      else if(visible.some(l=>/^Next page/.test(l)))await select(/^Next page/);
      else break;
    }

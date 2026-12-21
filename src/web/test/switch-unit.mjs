@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {Scan, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel} from '../switch.js';
+import {Scan, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -24,6 +24,12 @@ assert.equal(choiceCapacity(440), 5);
   assert.equal(d[2].tile?.x,1,'East of the last columns wraps round');
   assert.equal(compassTiles({x:9,y:4},tiles,{width:10,flat:true})[2].tile,null);
 }
+// Moves: four or fewer listed directly, more grouped by row (three at most)
+assert.deepEqual(compassGroups([1,3,5]).map(g=>g.commands),[[1],[3],[5]]);
+{const g=compassGroups([1,2,3,4,5,6,7,8]);
+ assert.deepEqual(g.map(x=>x.label),['Northward','East or west','Southward']);
+ assert.deepEqual(g.map(x=>x.commands),[[8,1,2],[7,3],[6,5,4]]);
+ assert.deepEqual(compassGroups([1,2,3,5,6]).map(x=>x.commands),[[1,2],[3],[6,5]]);}
 assert.equal(resultLabel({done:true}),'Done');
 assert.equal(resultLabel({done:false,reason:1}),'No moves left');
 assert.equal(resultLabel({done:false,reason:3}),'The game moved on. Choose again.');
