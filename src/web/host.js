@@ -481,6 +481,7 @@ export async function runGame(opts) {
     let switchGeneration = 0;
     let switchSnapshot = null;
     let switchTiles = [];
+    let switchFocus = null, switchMap = Object.freeze({width:0,height:0,flat:true});
     let switchCities = [], switchFound = false, switchEmpire = null;
     let switchProduction = [], switchResearch = [];
     let switchHealth = null, switchTurn = null, switchBattles = [], battleSerial = 0;
@@ -493,6 +494,14 @@ export async function runGame(opts) {
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchTiles', {
             configurable: true, get: () => Object.freeze(switchTiles.slice())
+        });
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchFocus', {
+            configurable: true, get: () => switchFocus && Object.freeze({...switchFocus})
+        });
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchMap', {
+            configurable: true, get: () => Object.freeze({...switchMap})
         });
     if (switchEnabled) {
         Object.defineProperty(window, 'civ2SwitchDialog', {configurable:true,get:()=>{
@@ -529,12 +538,15 @@ export async function runGame(opts) {
                         if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
                     }
                 } else if (command===14 || command===15) { if(!phase)return false; }
+                else if (command>=16 && command<=24) { if(phase!==1)return false; }
                 else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};
                 return true;
             }
         });
     const host = {
+        host_switch_focus: (x,y)=>{if(switchEnabled)switchFocus=Object.freeze({x,y});},
+        host_switch_map: (width,height,flat)=>{if(switchEnabled)switchMap=Object.freeze({width,height,flat:!!flat});},
         host_switch_moved: (id,x,y)=>{if(switchEnabled)switchMoved=Object.freeze({serial:++moveSerial,id,x,y});},
         host_switch_production: (city,item,name,cost,retained) => {if(switchEnabled)switchProduction.push(Object.freeze({city,item,name:cstr(name),cost,retained}));},
         host_switch_research: (advance,name,current,progress,cost) => {if(switchEnabled)switchResearch.push(Object.freeze({advance,name:cstr(name),current:!!current,progress,cost}));},
@@ -573,6 +585,8 @@ export async function runGame(opts) {
         host_switch_state: (phase, turn, slot, id, type, x, y, owner, movesUsed, orders) => {
             if (!switchEnabled) return;
             switchTiles = [];
+            switchFocus = null;
+            switchMap = Object.freeze({width:0,height:0,flat:true});
             switchCities = []; switchFound = false; switchEmpire = null;
             switchProduction = []; switchResearch = []; switchHealth = null;
             switchSnapshot = makeSwitchSnapshot(++switchGeneration, phase, turn, slot, id, type, x, y, owner, movesUsed, orders);

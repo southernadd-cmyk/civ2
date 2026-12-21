@@ -12,7 +12,7 @@ export function cycleSetting(value,values){return values[(values.indexOf(value)+
 export const tutorialLessons=Object.freeze([
     {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game pauses for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
     {title:'Practice scanning',text:'In manual scanning, Space moves to the next choice. In automatic scanning, the highlight moves by itself; Space pauses or resumes if Space Brake is enabled. Enter selects a highlighted choice.',tip:'Select the practice choice to complete this exercise.'},
-    {title:'Found your first city',text:'Your starting settler can build a city on suitable land. Use Inspect terrain to find a site. Choose Unit orders, then Found city, and confirm the suggested name.',tip:'Found city only appears when the engine permits it.'},
+    {title:'Found your first city',text:'Your starting settler can build a city on suitable land. Use Inspect nearby terrain to find a site. Choose Unit orders, then Found city, and confirm the suggested name.',tip:'Found city only appears when the engine permits it.'},
     {title:'Explore and defend',text:'Choose Move or attack, then a compass direction. Listen to the terrain description before selecting. Unknown tiles may contain surprises. Use Fortify to defend or Wait for later to postpone a unit.',tip:'The original game decides which moves are legal.'},
     {title:'Manage your cities',text:'Open Empire management, then Your cities. Choose a city to review food, shields and trade. Change production to select what it should build next.',tip:'Food supports growth. Shields contribute to production.'},
     {title:'Discover technology',text:'Open Empire management, then Research. Select an available advance and confirm it. Science output contributes to discoveries.',tip:'The science council shows progress in beakers.'},
@@ -34,6 +34,13 @@ const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
 export const compassOffsets=Object.freeze([[0,-2],[1,-1],[2,0],[1,1],[0,2],[-1,1],[-2,0],[-1,-1]]);
 export function compassTiles(unit,tiles){return compassOffsets.map(([dx,dy],i)=>({command:i+1,tile:tiles.find(t=>t.x===unit.x+dx&&t.y===unit.y+dy)||null}));}
+export function mapBrowseDestinations(focus,tiles,map={}){
+    return compassOffsets.map(([dx,dy],i)=>{
+        let x=focus.x+dx;
+        if(!map.flat&&map.width>0){x=((x%map.width)+map.width)%map.width;}
+        return {command:16+i,tile:tiles.find(t=>t.x===x&&t.y===focus.y+dy&&t.terrain>=0)||null};
+    }).filter(d=>d.tile);
+}
 const terrainColors=['#bca56b','#9a9950','#56834e','#305e3d','#827b48','#888a85','#a5b4a3','#e0eaf0','#52766d','#245b43','#376a91'];
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
 export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
@@ -65,7 +72,7 @@ export function installSwitch() {
     let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceDone=false;
     document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
-    panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status"></div><div id="switch-choices"></div><footer id="sw-footer"></footer>';
+    panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status" aria-live="polite" aria-atomic="true"></div><div id="switch-choices" role="group" aria-labelledby="sw-heading"></div><footer id="sw-footer"></footer>';
     document.body.append(panel);
     const hero=document.createElement('section');
     hero.id='sw-title-art';
@@ -393,7 +400,35 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #switch-panel button{font-size:16px;}.sw-context h1{font-size:1.2em;}.sw-context p{max-height:2.6em;}
 }
 @media(max-height:440px) and (orientation:landscape){#switch-panel{padding:7px;gap:4px;font-size:15px;}#switch-panel button{font-size:15px;padding:3px;}.sw-context p{max-height:2.6em;}}
-`;document.head.append(style);
+`;
+    // Switch-first gameplay hierarchy: keep the focused action, scan state, and
+    // instructions visually distinct; a single column makes scan order legible.
+    style.textContent += `
+.switch-edition{--sw-side:min(43vw,620px);--sw-gold:#f4c96b;background:#0b1118;color:#f2f5f7;color-scheme:dark;}
+#switch-panel{background:#111a23;border:0;border-left:1px solid #344350;padding:clamp(14px,1.8vw,28px);gap:clamp(8px,1.3vh,16px);grid-template-rows:auto auto auto minmax(0,1fr) auto;}
+.sw-brand{border:0;padding:0 0 .7em;color:#f4c96b;}
+.sw-brand span{font:750 1.05em/1.1 system-ui,sans-serif;letter-spacing:.09em;}
+.sw-brand small{color:#b8c4ce;font-weight:700;}
+.sw-context{padding:.2em 0;}
+.sw-context h1{font:750 clamp(25px,2.7vw,42px)/1.08 system-ui,sans-serif;color:#fff;margin:0 0 .25em;}
+.sw-context p{color:#bdc9d2;max-height:2.7em;}
+#switch-status{background:#1b2935;border:1px solid #62788a;border-radius:8px;padding:.65em .8em;min-height:1.35em;font-weight:700;}
+#switch-choices{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:clamp(7px,1vh,12px);}
+#switch-panel button{font-size:clamp(19px,1.9vw,29px);line-height:1.16;padding:.46em .7em;border:2px solid #526779;border-radius:9px;background:#202d39;color:#f4f7f9;}
+#switch-panel button.switch-focus,.switch-edition dialog button.switch-focus{background:#ffdf86!important;color:#111820!important;border:3px solid #fff!important;outline:3px solid #ffdf86!important;outline-offset:2px!important;box-shadow:inset 7px 0 0 #bb781c!important;}
+#switch-panel button.switch-focus:before{content:'CURRENT  ·  ';content:'CURRENT  ·  ' / '';font-size:.68em;letter-spacing:.04em;}
+#sw-footer{color:#c5d0d8;font-size:.8em;font-weight:650;line-height:1.35;}
+#sw-map,#sw-city-view,#sw-research-view,#sw-empire-view{background:#0d1720;color:#f2f5f7;}
+#sw-map-note{padding:.35em .55em;background:#17232d;border-radius:6px;color:#e1e9ef;line-height:1.3;}
+/* Keep the engine's own rendered map visible; this panel must not replace it. */
+.sw-map-active #sw-map{display:none;}
+#sw-map header,#sw-city-view header,#sw-research-view header{color:#f4c96b;font-weight:800;}
+.sw-city-stat,.sw-research-project{background:#17232d;border-color:#526779;border-radius:9px;}
+@media(max-width:760px){.switch-edition{--sw-side:min(52vw,620px);}#switch-panel{padding:10px;gap:7px;}#switch-panel button{font-size:clamp(17px,2.2vw,24px);}}
+@media(max-height:520px){#switch-panel{padding:8px;gap:5px;}.sw-brand{padding-bottom:4px;}.sw-context h1{font-size:1.1em;}#switch-panel button{padding:.25em .5em;}}
+@media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+`;
+    document.head.append(style);
     function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
     function exit(){if(parent!==window){try{const origin=new URL(document.referrer).origin;if(/^https?:/.test(origin))parent.postMessage({action:'focusBackButton'},origin);}catch{}}else location.reload();}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
@@ -442,7 +477,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     list=[{label:'Move or attack',run:()=>{menu='move';page=0;signature='';refresh();}},
                         {label:'Unit orders',run:()=>{menu='unit-actions';signature='';refresh();}},
                         {label:'Empire management',run:()=>{menu='management';signature='';refresh();}},
-                        {label:'Inspect terrain',run:()=>{menu='inspect';page=0;signature='';refresh();}}];
+                        {label:'Inspect nearby terrain',run:()=>{menu='inspect';page=0;signature='';refresh();}},
+                        {label:'Explore map — browse only',run:()=>{menu='map-browse';signature='';refresh();}}];
                 }else if(menu==='unit-actions'){
                     list=[...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)}))];
                     if(window.civ2SwitchCanFound)list.unshift({label:'Found city',run:()=>{menu='confirm-found';signature='';refresh();}});
@@ -452,6 +488,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
                 }else if(['cities','city-detail','production','research','confirm-economy','empire','save-load','confirm-load','management'].includes(menu)){
                     list=[];
+                }else if(menu==='map-browse'){
+                    const focus=window.civ2SwitchFocus||s.unit;
+                    const known=mapBrowseDestinations(focus,tiles,window.civ2SwitchMap||{});
+                    const here=tiles.find(t=>t.x===focus.x&&t.y===focus.y&&t.terrain>=0);
+                    list=[];
+                    if(here)list.push({label:'Inspect focused tile — '+tileLabel(here),run:()=>say(tileLabel(here)+(focus.x===s.unit.x&&focus.y===s.unit.y?' — active unit location':''))});
+                    known.forEach(d=>list.push({label:'Pan '+unitCommands[d.command-1]+' to '+terrainNames[d.tile.terrain]+' at '+d.tile.x+', '+d.tile.y,run:()=>sendCommand(s,d.command)}));
+                    list.push({label:'Center map on active unit',run:()=>sendCommand(s,24)},
+                        {label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
                 }else if(menu==='move'){
                     list=compassTiles(s.unit,tiles).slice(page*4,page*4+4).filter(d=>d.tile).map(d=>({label:unitCommands[d.command-1]+' — '+(terrainNames[d.tile.terrain]||'Unexplored'),command:d.command,run:()=>sendCommand(s,d.command)}));
                     list.push({label:'Other directions',run:()=>{page=1-page;signature='';refresh();}},
@@ -564,16 +609,16 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitMoves.textContent='Movement '+health.moves;
             unitFill.style.width=unitCondition(health)+'%';
         }
-        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
+        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':state?.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
         signature=key;choices=list;scan.reset(true);lastTick=performance.now();buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{c.button.classList.toggle('switch-focus',i===scan.index);if(c.element)c.element.classList.toggle('switch-focus',i===scan.index);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
     function change(patch){p=preferences(p,patch);if(standalone){try{localStorage.setItem('civ2-switch-settings',JSON.stringify(p));}catch{}}scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);
