@@ -108,7 +108,7 @@ ASYNC_IMPORTS = ['host.host_wait_event', 'host.host_poll_event', 'host.host_dela
                  'host.host_restart', 'host.host_add_original', 'host.host_file_ready']
 PAGE = ['index.html', 'main.js', 'host.js', 'wasi.js', 'store.js', 'zip.js', 'saves.js', 'setup_run.js',
         'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js',
-        'art-start.json']
+        'art-start.json', 'favicon.svg']
 FONTS = ['fonts_win.bin']   # (fonts_win_aa.bin: split, write_aa_fonts)
 LANG = os.path.join(ROOT, 'data', 'native', 'lang')
 

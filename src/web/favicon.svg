@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- OpenCiv2's tab icon: a gold omega, drawn for OpenCiv2 -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3a0"/>
+      <stop offset=".55" stop-color="#f2c933"/>
+      <stop offset="1" stop-color="#b8860b"/>
+    </linearGradient>
+  </defs>
+  <text x="16" y="28" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+        font-size="31" font-weight="bold" fill="url(#g)" stroke="#5a3d00" stroke-width="1.2"
+        paint-order="stroke">&#937;</text>
+</svg>
