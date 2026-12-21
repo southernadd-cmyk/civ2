@@ -2,6 +2,8 @@
 
 Status: planning baseline, not a claim of complete or certified switch access.
 
+The coverage audit is [SWITCH-AUDIT.md](SWITCH-AUDIT.md) and the work it leads to is [SWITCH-IMPLEMENTATION-PLAN.md](SWITCH-IMPLEMENTATION-PLAN.md).
+
 ## Product decisions
 
 - Support one-switch automatic scanning and two-switch next/select, plus optional keyboard and pointer input.
