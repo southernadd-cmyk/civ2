@@ -141,7 +141,11 @@ try{
      const nativeLabels=JSON.stringify(dialog.choices.map(c=>c.label));
      await wait('window.civ2SwitchDialog?.id==='+dialog.id+
        ' && [...document.querySelectorAll("#switch-choices button")].some(b=>'+nativeLabels+'.includes(b.textContent))',timeout);
-     if((/^Civ Tutorial/i.test(dialog.title)||/^Game saved\.?$/i.test(dialog.title))&&dialog.choices.some(c=>c.label==='Continue')){
+     // Informational notices acknowledged with Continue: tutorial tips, the
+     // save confirmation, and the difficulty/leader summary the native game
+     // shows after loading a saved game.
+     const notice=/^(Civ Tutorial|Game saved\.?$|Difficulty Level:)/i.test(dialog.title);
+     if(notice&&dialog.choices.some(c=>c.label==='Continue')){
        await chooseAcrossPages(/^Continue$/);
      }else if(/Which discovery should/i.test(dialog.title)){
        const target=dialog.choices.find(c=>/^Alphabet$/i.test(c.label))||
