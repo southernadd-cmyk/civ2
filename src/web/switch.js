@@ -427,12 +427,14 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     let lastBattle=0, lastTurn='', lastDialog=0, dialogPage=0, lastResult=window.civ2SwitchResult?.serial||0;
     // The global menu (on every screen: 'Menu…'): null, 'menu' or 'confirm-exit'
     let globalMenu=null;
-    function musicOn(){return window.civ2SwitchMusic?window.civ2SwitchMusic.on:true;}
+    // (before the game runs, the choice kept where the game reads it when it starts)
+    function musicOn(){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.on;try{return localStorage.getItem('civ2-switch-music')!=='off';}catch{return true;}}
+    function setMusic(on){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.set(on);try{localStorage.setItem('civ2-switch-music',on?'on':'off');}catch{}return on;}
     function globalChoices(s){
         const back=()=>{globalMenu=null;signature='';refresh();};
         if(globalMenu==='confirm-exit')return [{label:'Cancel',run:()=>{globalMenu='menu';signature='';refresh();}},
             {label:'Leave switch mode'+(s&&s.phase!=='busy'?' — unsaved progress is lost':''),run:leave}];
-        const list=[{label:'Music: '+(musicOn()?'On':'Off'),run:()=>{const on=window.civ2SwitchMusic?.set(!musicOn());say('Music '+(on?'on':'off'));signature='';refresh();}}];
+        const list=[{label:'Music: '+(musicOn()?'On':'Off'),run:()=>{const on=setMusic(!musicOn());say('Music '+(on?'on':'off'));signature='';refresh();}}];
         list.push({label:'Accessibility settings',run:()=>{globalMenu=null;settingsReturn=menu;settingsPage='main';signature='';refresh();}},
             {label:'Tutorial and help',run:()=>{globalMenu=null;openHelp();}});
         if(s&&(s.phase==='unit-input'||s.phase==='player-input'))list.push({label:'Save game',run:()=>{globalMenu=null;sendCommand(s,14);}});
