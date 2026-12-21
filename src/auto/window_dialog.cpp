@@ -13,6 +13,10 @@ extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_
 int host_switch_dialog_poll();
 extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_end")))
 void host_switch_dialog_end();
+extern "C" __attribute__((import_module("host"),import_name("host_switch_note_begin")))
+int host_switch_note_begin(const char *title);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_note_line")))
+void host_switch_note_line(const char *text);
 #endif
 
 /* 0059d201 auto */
@@ -3966,6 +3970,9 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
               } else host_switch_dialog_choice(40,"Continue");
             }
             if(cancel>=0) host_switch_dialog_choice(41,"Cancel");
+            // (the panel shows it: the game's own window hidden, not drawn
+            // over the map beside the panel)
+            if(NativeWindow *w=surf_wnd->window.get_window()) ShowWindow(w->hwnd,SW_HIDE);
           }
         }
 #endif
@@ -4047,6 +4054,17 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         win_dispatch_custom_msgs();
       }
     }
+#ifdef __wasm__
+    // A window left open beside the next decision (the science advisor's
+    // advice by the research list): its text told to the panel, which
+    // offers it with that decision, and the window hidden
+    else if (game.multiplayer==0 && (style_flags & 8) && !option_count && line_list && surf_wnd &&
+             host_switch_note_begin(title_text?(const char *)title_text:"Advice")) {
+      for(DialogLine *line=line_list;line;line=line->next)
+        if(line->text) host_switch_note_line((const char *)line->text);
+      if(NativeWindow *w=surf_wnd->window.get_window()) ShowWindow(w->hwnd,SW_HIDE);
+    }
+#endif
   }
   return result_id;
 }
