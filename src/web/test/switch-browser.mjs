@@ -221,18 +221,28 @@ try{
  assert.ok(moved,'No movement to a revealed land tile was verified');
  await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
  await fit();await shot('unit-moved');
+ // The engine may republish the active unit just after a move; the panel
+ // then correctly returns to the command council. Open Unit orders and
+ // confirm the submenu is showing, reopening it if the panel reset.
+ async function openUnitOrders(){
+   for(let i=0;i<5;i++){
+     if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
+     try{await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Wait for later")',3000);return;}catch{}
+   }
+   throw Error('Unit orders did not open: '+JSON.stringify(await labels()));
+ }
  // Locate a settler capable of founding a city using the ordinary Wait
  // command; never alter engine state directly or inject commands.
  for(let i=0;i<8;i++){
    if(await evaluate('window.civ2SwitchCanFound'))break;
-   if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
+   await openUnitOrders();
    await chooseAcrossPages(/^Wait for later$/);
    await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
  }
  assert.ok(await evaluate('window.civ2SwitchCanFound'),'No eligible active settler');
  const beforeCities=await evaluate('window.civ2SwitchCities');
  const site=(await state()).unit;
- if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
+ await openUnitOrders();
  await chooseAcrossPages(/^Found city$/);
  await wait('document.querySelector("#switch-choices")?.textContent.includes("Found city with default name")');
  await shot('found-city-confirmation');
