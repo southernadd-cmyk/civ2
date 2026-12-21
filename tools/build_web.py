@@ -109,7 +109,7 @@ ASYNC_IMPORTS = ['host.host_wait_event', 'host.host_poll_event', 'host.host_dela
 PAGE = ['index.html', 'main.js', 'host.js', 'wasi.js', 'store.js', 'zip.js', 'saves.js', 'setup_run.js',
         'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js',
         'art-start.json']
-FONTS = ['fonts_win.bin', 'fonts_win_aa.bin']
+FONTS = ['fonts_win.bin']   # (fonts_win_aa.bin: split, write_aa_fonts)
 LANG = os.path.join(ROOT, 'data', 'native', 'lang')
 
 
@@ -370,6 +370,41 @@ def write_art():
         shutil.copy(os.path.join(native, 'hd-extra', 'README'), os.path.join(out, 'README-hd-extra'))
 
 
+def split_aa(data):
+    """fonts_win_aa.bin's faces (C2FONTAA) by text.c's key
+    FACE_HEIGHT_BOLD_ITALIC (bold: weight 600 or more) -> {name: bytes}, each a
+    C2FONTAA file of that key's records, in the order the file has them."""
+    assert data[:8] == b'C2FONTAA'
+    count = int.from_bytes(data[8:12], 'little')
+    p, by = 12, {}
+    for _ in range(count):
+        start = p
+        key = '%d_%d_%d_%d.aa' % (data[p], data[p + 1], int(int.from_bytes(data[p + 2:p + 4], 'little') >= 600),
+                                  int(data[p + 4] != 0))
+        p += 8 + 44
+        for _ in range(256):
+            p += 8 + int.from_bytes(data[p + 6:p + 8], 'little')
+        by.setdefault(key, []).append(data[start:p])
+    assert p == len(data), 'fonts_win_aa.bin: trailing bytes'
+    return {k: b'C2FONTAA' + len(r).to_bytes(4, 'little') + b''.join(r) for k, r in by.items()}
+
+
+def write_aa_fonts():
+    """data/fonts_aa/<key>.aa and data/fonts_aa/index.json ([name, size]):
+    fonts_win_aa.bin split by face (split_aa), each fetched when the game
+    first draws antialiased text in that face (text.c, aa_of)."""
+    out = os.path.join(OUT, 'data', 'fonts_aa')
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    files = split_aa(open(os.path.join(ROOT, 'data', 'native', 'fonts_win_aa.bin'), 'rb').read())
+    for name, data in sorted(files.items()):
+        with open(os.path.join(out, name), 'wb') as f:
+            f.write(data)
+    with open(os.path.join(out, 'index.json'), 'w') as f:
+        json.dump([[n, len(files[n])] for n in sorted(files)], f)
+
+
 def run(cmd):
     print(' '.join(cmd), flush=True)
     subprocess.run(cmd, check=True)
@@ -555,6 +590,7 @@ def main():
     for f in glob.glob(os.path.join(OUT, 'data', 'fonts_*.bin.gz')):
         if os.path.basename(f)[:-3] not in FONTS:
             os.remove(f)        # (the code pages' glyphs of before: text.c makes them)
+    write_aa_fonts()
     for f in FONTS + write_languages():
         s, d = os.path.join(ROOT, 'data', 'native', f), os.path.join(OUT, 'data', f + '.gz')
         if newer(s, d):

@@ -156,6 +156,11 @@ jobs:
           for path, size in json.load(open(os.path.join(web, 'hd', 'index.json'))):
               artbin[path] = blob[at:at + size]
               at += size
+          # (data/fonts_aa/<key>.aa: data/native/fonts_win_aa.bin split by face,
+          # as tools/build_web.py's split_aa)
+          sys.path.insert(0, 'tools')
+          from build_web import split_aa
+          aa_split = split_aa(open(os.path.join(native, 'fonts_win_aa.bin'), 'rb').read())
           count = 0
           for d, _, files in os.walk(web):
               for f in files:
@@ -165,6 +170,10 @@ jobs:
                   plain = low[:-3] if low.endswith('.gz') else low
                   if rel == 'hd/art.bin':
                       continue                    # (the art pack: hd/index.json, checked below)
+                  if rel.startswith('data/fonts_aa/') and f != 'index.json':
+                      if aa_split.get(f) != open(os.path.join(d, f), 'rb').read():
+                          bad.append(rel + ' (not data/native/fonts_win_aa.bin\'s face)')
+                      continue                    # (OpenCiv2's fonts, in the repository)
                   if rel.startswith('hd/f/'):
                       if artbin.get(rel[5:]) != open(os.path.join(d, f), 'rb').read():
                           bad.append(rel + ' (not hd/art.bin\'s file of that path)')

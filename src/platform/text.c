@@ -13,6 +13,8 @@
 #include "../include/utf8.h"
 #include "../host/codepages.h"
 #include <math.h>
+#include <sys/stat.h>
+#include "../host/host.h"
 
 DC *dc_get(HDC h);
 
@@ -41,6 +43,7 @@ struct FontFace {
     Glyph g[256];
     AaGlyph *aa;                    /* 256 entries, loaded on demand */
     int aa_mono;                    /* drawn without antialiasing (gasp): advances as drawn */
+    int aa_tried;                   /* its own file (fonts_aa/) looked for: aa_of */
     ExtraGlyph *extra[64];          /* characters beyond Windows-1252 (extra_glyph), by code point % 64 */
 };
 
@@ -62,26 +65,11 @@ static FILE *open_fonts(char *path, size_t size, const char *name)
     return fopen(path, "rb");
 }
 
-static void load_aa(void)
+/* The antialiased glyphs of count faces' records from p (C2FONTAA's,
+   after its header), put in the faces they are of. */
+static void parse_aa(unsigned char *p, unsigned char *end, unsigned count)
 {
-    char path[1024];
-    FILE *f;
-    long n;
-    unsigned char *p, *end;
-    unsigned count, i;
-    f = open_fonts(path, sizeof path, "fonts_win_aa.bin");
-    if (!f)
-        plat_fatal("cannot open %s", path);
-    fseek(f, 0, SEEK_END);
-    n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    aa_data = malloc((size_t)n);
-    if (fread(aa_data, 1, (size_t)n, f) != (size_t)n || memcmp(aa_data, "C2FONTAA", 8))
-        plat_fatal("%s: not an antialiased font file", path);
-    fclose(f);
-    p = aa_data + 12;
-    end = aa_data + n;
-    memcpy(&count, aa_data + 8, 4);
+    unsigned i;
     for (i = 0; i < count && p < end; i++) {
         int face = p[0], height = p[1], bold = (p[2] | p[3] << 8) >= 600, it = p[4] != 0, c;
         FontFace *ff = face < NFACES && height >= MINH && height <= MAXH ? faces[face][height][bold][it] : NULL;
@@ -106,6 +94,74 @@ static void load_aa(void)
             free(g);
     }
 }
+
+/* A C2FONTAA file's bytes (*n), its header checked, or NULL. */
+static unsigned char *read_aa(const char *path, long *n)
+{
+    FILE *f = fopen(path, "rb");
+    unsigned char *d = NULL;
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    *n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (*n < 12 || !(d = malloc((size_t)*n)) || fread(d, 1, (size_t)*n, f) != (size_t)*n || memcmp(d, "C2FONTAA", 8))
+        plat_fatal("%s: not an antialiased font file", path);
+    fclose(f);
+    return d;
+}
+
+/* The antialiased fonts wanted (the first text drawn on a deep surface):
+   fonts_win_aa.bin whole where it is (the native builds), else each face's
+   own file, fonts_aa/FACE_HEIGHT_BOLD_ITALIC.aa (the browser's: the site
+   has them so, each fetched when the face is first wanted: aa_of) */
+static int aa_on, aa_split;
+static void load_aa(void)
+{
+    char path[1024];
+    struct stat st;
+    long n;
+    unsigned count;
+    aa_on = 1;
+    snprintf(path, sizeof path, "%s/fonts_win_aa.bin", plat_data_dir);
+    if (stat(path, &st) != 0) {
+        snprintf(path, sizeof path, "%s/fonts_aa", plat_data_dir);
+        if (stat(path, &st) != 0)
+            plat_fatal("cannot open %s/fonts_win_aa.bin", plat_data_dir);
+        aa_split = 1;
+        return;
+    }
+    aa_data = read_aa(path, &n);
+    memcpy(&count, aa_data + 8, 4);
+    parse_aa(aa_data + 12, aa_data + n, count);
+}
+
+/* f's antialiased glyphs once they are wanted (load_aa; until then none, as
+   ever), its own file read the first time where they are split; NULL: none */
+static AaGlyph *aa_of(FontFace *f)
+{
+    if (!aa_on || !f)
+        return NULL;
+    if (!f->aa && aa_split && !f->aa_tried) {
+        char path[1100];
+        struct stat st;
+        unsigned char *d;
+        long n;
+        unsigned count;
+        f->aa_tried = 1;
+        snprintf(path, sizeof path, "%s/fonts_aa/%d_%d_%d_%d.aa", plat_data_dir, f->face, f->height, f->bold,
+                 f->italic);
+        if (stat(path, &st) == 0) {
+            host_file_ready(path);  /* (the browser fetches it only now: main.js) */
+            if ((d = read_aa(path, &n)) != NULL) {
+                memcpy(&count, d + 8, 4);
+                parse_aa(d + 12, d + n, count);     /* (d kept: the glyphs point into it) */
+            }
+        }
+    }
+    return f->aa;
+}
+#define AA(f) aa_of((FontFace *)(f))
 
 static const unsigned char *aa_coverage(AaGlyph *g)
 {
@@ -399,12 +455,12 @@ static void pix_alloc(Pix *p, int x, int y, int w, int h)
     p->v = calloc((size_t)p->w * p->h + 1, 1);
 }
 
-/* a captured glyph of byte c (aa: antialiased, f->aa loaded) */
+/* a captured glyph of byte c (aa: antialiased, AA(f) loaded) */
 static void pix_of(FontFace *f, int c, int aa, Pix *p)
 {
     int x, y;
     if (aa) {
-        AaGlyph *g = &f->aa[c];
+        AaGlyph *g = &AA(f)[c];
         const unsigned char *cov = aa_coverage(g);
         pix_alloc(p, g->x, g->y, g->w, g->h);
         if (cov)
@@ -642,7 +698,7 @@ static int compose(FontFace *f, int k, int aa, Pix *out)
     int src = cap ? 0xc2 : 0xe2, sbase = cap ? 'A' : 'a';     /* Â over A, â over a */
     int dx, mx0 = 0, my0 = 0, mx1 = 0, my1 = 0, have;
     Pix circ, m = {0, 0, 0, 0, NULL};
-    if (aa && !f->aa)
+    if (aa && !AA(f))
         return 0;
     if (base)
         pix_of(f, base, aa, out);
@@ -956,7 +1012,7 @@ static void make_tofu(FontFace *f, Glyph *g, AaGlyph *a)
 }
 
 /* f's glyph of character cp, beyond Windows-1252: made when first asked
-   for, antialiased too if aa (f->aa loaded) */
+   for, antialiased too if aa (AA(f) loaded) */
 static ExtraGlyph *extra_glyph(FontFace *f, unsigned cp, int aa)
 {
     ExtraGlyph *e;
@@ -986,7 +1042,7 @@ static ExtraGlyph *extra_glyph(FontFace *f, unsigned cp, int aa)
         } else
             make_tofu(f, &e->g, NULL);
     }
-    if (aa && !e->has_aa && f->aa) {
+    if (aa && !e->has_aa && AA(f)) {
         Pix p;
         int adv;
         e->has_aa = 1;
@@ -995,7 +1051,7 @@ static ExtraGlyph *extra_glyph(FontFace *f, unsigned cp, int aa)
         if (k < nm && compose(f, k, 1, &p)) {
             pix_to_aa(&p, &e->a);
             /* (the drawing advance where drawn without antialiasing, as captured) */
-            e->a.adv = f->aa[marks[k].base ? marks[k].base : 0x88].adv;
+            e->a.adv = AA(f)[marks[k].base ? marks[k].base : 0x88].adv;
             pix_free(&p);
         } else if (render(f, cp, !f->aa_mono, &p, &adv)) {
             /* (where the font's Latin letters are drawn without
@@ -1028,7 +1084,7 @@ static int glyph_at(FontFace *f, const char *s, int n, int *i, const Glyph **g, 
         (*i)++;
         *g = &f->g[ch];
         if (a)
-            *a = &f->aa[ch];
+            *a = &AA(f)[ch];
         return 1;
     } else if (plat_text_utf8) {
         cp = u8_decode(s + *i, n - *i, &len);
@@ -1048,7 +1104,7 @@ static int glyph_at(FontFace *f, const char *s, int n, int *i, const Glyph **g, 
         if (ch) {
             *g = &f->g[ch];
             if (a)
-                *a = &f->aa[ch];
+                *a = &AA(f)[ch];
             return 1;
         }
     }
@@ -1187,7 +1243,7 @@ static int drawn_advance(const FontFace *f, const Bitmap *b, const Glyph *g, con
     if (b->bpp > 8) {
         if (!wine_text())
             return g->dadv;
-        return f->aa_mono && !measured_advances && f->aa ? a->adv : g->adv;
+        return AA(f) && f->aa_mono && !measured_advances ? a->adv : g->adv;
     }
     return measured_advances ? g->adv : g->dadv;
 }
@@ -1228,9 +1284,9 @@ static void hd_text(DC *dc, Bitmap *b, const Region *rg, FontFace *f, int x, int
     if (fh > MAXH)
         fh = MAXH;
     fine = faces[f->face][fh][f->bold][f->italic];
-    if (!aa_data)
+    if (!aa_on)
         load_aa();
-    if (!fine || !fine->aa)
+    if (!fine || !AA(fine))
         return;
     scale = (double)f->height * d / fine->height;
     /* (the fine font capped at 48 pixels: drawn at its own size where that
@@ -1262,7 +1318,7 @@ static void hd_text(DC *dc, Bitmap *b, const Region *rg, FontFace *f, int x, int
         int at = i, gx, gy, gw, gh;
         if (!glyph_at(fine, s, n, &i, &fg, &g))
             continue;
-        glyph_at(f, s, n, &at, &gg, f->aa ? &ga : NULL);
+        glyph_at(f, s, n, &at, &gg, AA(f) ? &ga : NULL);
         cov = aa_coverage(g);
         /* in the game's glyph's advance (density times): at its own size,
            in the middle of it, never stretched where the fine glyph is
@@ -1308,7 +1364,7 @@ static void hd_text(DC *dc, Bitmap *b, const Region *rg, FontFace *f, int x, int
                              aa_blend((z >> 8) & 255, GetGValue(c), v) << 8 | aa_blend(z & 255, GetBValue(c), v);
                 }
         }
-        x += drawn_advance(f, b, gg, f->aa ? ga : g);
+        x += drawn_advance(f, b, gg, AA(f) ? ga : g);
     }
 }
 
@@ -1394,9 +1450,9 @@ static void text_draw_game(DC *dc, int x, int y, const char *s, int n, const REC
            font's "gasp" table says not to: those glyphs as Wine draws them,
            coverage 0 or 16; tools/probe/fontdump_aa.c). */
         unsigned tr = GetRValue(c), tg = GetGValue(c), tb = GetBValue(c);
-        if (!aa_data)
+        if (!aa_on)
             load_aa();
-        for (i = 0; i < n && f->aa;) {
+        for (i = 0; i < n && AA(f);) {
             const Glyph *g1;
             AaGlyph *g;
             const unsigned char *cov;
