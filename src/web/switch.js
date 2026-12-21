@@ -425,6 +425,14 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #sw-map header,#sw-city-view header,#sw-research-view header{color:#f4c96b;font-weight:800;}
 .sw-city-stat,.sw-research-project{background:#17232d;border-color:#526779;border-radius:9px;}
 @media(max-width:760px){.switch-edition{--sw-side:min(52vw,620px);}#switch-panel{padding:10px;gap:7px;}#switch-panel button{font-size:clamp(17px,2.2vw,24px);}}
+/* CVUX02: the start screen and the panel on short and narrow pages */
+.sw-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+#switch-status{font-weight:600;color:#bdc9d2;}
+#switch-panel button{display:flex;align-items:center;font-size:clamp(16px,min(1.9vw,3.3vh),29px);padding:.2em .7em;line-height:1.12;}
+#switch-panel button.switch-focus:before{flex:none;margin-right:.35em;}
+#sw-title-art{container-type:size;}
+.sw-title-mark h1{font-size:clamp(26px,min(9cqw,15cqh),104px);letter-spacing:.02em;overflow-wrap:normal;}
+.sw-title-mark span,.sw-title-mark p{font-size:clamp(11px,min(2.6cqw,3.4cqh),22px);}
 @media(max-height:520px){#switch-panel{padding:8px;gap:5px;}.sw-brand{padding-bottom:4px;}.sw-context h1{font-size:1.1em;}#switch-panel button{padding:.25em .5em;}}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
@@ -624,7 +632,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         signature=key;choices=list;scan.reset(true);lastTick=performance.now();buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':label||'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
+    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});mapGrid.querySelectorAll('[data-command]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.command)===choices[scan.index]?.command));researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;if(label&&!scan.parked&&!scan.brake){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:'Choice '+(scan.index+1)+' of '+choices.length}));}else status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
     function change(patch){p=preferences(p,patch);if(standalone){try{localStorage.setItem('civ2-switch-settings',JSON.stringify(p));}catch{}}scan.reset();lastTick=performance.now();say('');paint(false);}
     function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
     window.addEventListener('message',receive);
