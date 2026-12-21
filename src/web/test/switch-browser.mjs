@@ -18,8 +18,10 @@ try{
  const wait=async(expression,ms=15000)=>{
    const end=Date.now()+ms;
    while(Date.now()<end){if(await evaluate(expression).catch(()=>false))return;await sleep(150);}
-   throw Error('Timed out: '+expression+'; state '+JSON.stringify(await evaluate('({status:document.querySelector("#switch-status")?.textContent, choices:[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent),dialog:window.civ2SwitchDialog,state:window.civ2SwitchState})').catch(()=>null)));
+   throw Error('Timed out: '+expression+'; state '+JSON.stringify(await evaluate('({status:document.querySelector("#switch-status")?.textContent, page:document.getElementById("status")?.textContent, errors:window.__swErrors, choices:[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent),dialog:window.civ2SwitchDialog,state:window.civ2SwitchState})').catch(()=>null)));
  };
+ // (the page's errors, shown when a wait times out: a game that stopped says why)
+ await evaluate('window.__swErrors=[];addEventListener("error",e=>__swErrors.push(String(e.message)));addEventListener("unhandledrejection",e=>__swErrors.push(String(e.reason?.stack||e.reason)));{const ce=console.error;console.error=(...a)=>{__swErrors.push(a.map(x=>String(x?.stack||x)).join(" ").slice(0,600));ce(...a);};}true');
  const press=async(code)=>{
    const key=code==='Space'?' ':'Enter',vk=code==='Space'?32:13;
    for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,code,key,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});

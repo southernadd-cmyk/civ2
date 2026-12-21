@@ -4058,7 +4058,7 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
     // A window left open beside the next decision (the science advisor's
     // advice by the research list): its text told to the panel, which
     // offers it with that decision, and the window hidden
-    else if (game.multiplayer==0 && line_list && surf_wnd &&
+    else if (game.multiplayer==0 && (style_flags & 8) && !option_count && line_list && surf_wnd &&
              host_switch_note_begin(title_text?(const char *)title_text:"Advice")) {
       for(DialogLine *line=line_list;line;line=line->next)
         if(line->text) host_switch_note_line((const char *)line->text);

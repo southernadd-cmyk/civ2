@@ -203,12 +203,7 @@ static bool switch_command_run(int phase) {
       moving_units_mode != 1 || !blink.unit_active ||
       !units[slot].id || units[slot].owner != *(i8 *)&human_civ ||
       !unit_is_selectable(slot) ||
-      (units[slot].flags & UNITF_AUTOMATED)) {
-    // (an order queued for a unit that cannot take one now: taken and
-    // refused, not left to block every later order; slot -2 matches none)
-    if (phase == 1) host_switch_command(phase,game.turn,-2,0,-1,-1);
-    return false;
-  }
+      (units[slot].flags & UNITF_AUTOMATED)) return false;
   const Unit &u = units[slot];
   int cmd = switch_taken = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
   if (cmd >= 16 && cmd <= 23) {
