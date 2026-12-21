@@ -540,15 +540,20 @@ function savesControls(store) {
 // come in the background, a few at a time and at low priority, so that a
 // picture the game asks for goes ahead of them.
 const artEager = (path) => /\.txt$/i.test(path);
+// The pictures a new game's start draws (art-start.json: from the switch
+// browser test's log, window.civ2ArtDemand, the art at the first unit turn;
+// a path the site's art lacks is left out), fetched together while the
+// start screen is shown, before the game would ask for them one by one
+const artStartList = () => fetch('art-start.json').then((r) => (r.ok ? r.json() : []), () => []).catch(() => []);
 const artUrl = (path) => 'hd/f/' + path.split('/').map(encodeURIComponent).join('/');
 const artGot = new Map();       // path -> promise of its bytes
 // window.civ2ArtDemand: the pictures the game asked for before they had
 // come, in order, with when (tests: what a start waits for)
 window.civ2ArtDemand = [];
-function artFetch(path, priority = 'high') {
+function artFetch(path, priority = 'high', demand = priority === 'high') {
     let p = artGot.get(path);
     if (!p) {
-        if (priority === 'high')
+        if (demand)
             window.civ2ArtDemand.push([path, Math.round(performance.now())]);
         p = fetch(artUrl(path), {priority}).then((r) => {
             if (!r.ok)
@@ -574,6 +579,10 @@ function artBackground(index) {
     }
     return artBackgroundP;
 }
+// (the background waits for the game's first frame: until then a start
+// has the connection to itself)
+let artFrameResolve;
+const artFrameP = new Promise((r) => (artFrameResolve = r));
 let artIdleResolve;
 const artIdleP = new Promise((r) => (artIdleResolve = r));
 // (when the art no longer needs the network: OpenCiv2's music and wonder
@@ -668,9 +677,23 @@ const siteArt = () => once('hd/index.json', () => mark('hd', fetch('hd/index.jso
         throw new Error('hd/index.json: ' + r.status);
     return r.json();
 }).then(async (index) => {
-    const eager = await Promise.all(index.filter(([path]) => artEager(path))
-        .map(([path]) => artFetch(path).then((b) => [path, b])));
-    artBackground(index).then(artIdleResolve);
+    const start = new Set(await artStartList());
+    // (each on a first start's bar: loads)
+    const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path)).map(([path]) => {
+        loads.files.set('hd/f/' + path, false);
+        loadsMoved();
+        return artFetch(path, 'high', false).then((b) => {
+            loads.files.set('hd/f/' + path, true);
+            loads.bytes += b.byteLength;
+            loadsMoved();
+            return [path, b];
+        }, (e) => {
+            loads.files.delete('hd/f/' + path);
+            loadsMoved();
+            throw e;
+        });
+    }));
+    artFrameP.then(() => artBackground(index)).then(artIdleResolve);
     return {index, eager};
 })));
 
@@ -1141,6 +1164,7 @@ async function play(store) {
         code = await runGame({wasm: site.wasm, fs,
                               onFrame: () => {
                                   timing.frame = Math.round(performance.now());
+                                  artFrameResolve();
                                   setTimeout(shown, PICTURE_MS);
                               }, onPicture: shown, canvas, args, env, messageBox, codepage: gameLang.codepage,
                               stats: window.civ2Stats, relay: relayAddress,
