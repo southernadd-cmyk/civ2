@@ -678,8 +678,21 @@ const siteArt = () => once('hd/index.json', () => mark('hd', fetch('hd/index.jso
     return r.json();
 }).then(async (index) => {
     const start = new Set(await artStartList());
-    const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path))
-        .map(([path]) => artFetch(path, 'high', false).then((b) => [path, b])));
+    // (each on a first start's bar: loads)
+    const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path)).map(([path]) => {
+        loads.files.set('hd/f/' + path, false);
+        loadsMoved();
+        return artFetch(path, 'high', false).then((b) => {
+            loads.files.set('hd/f/' + path, true);
+            loads.bytes += b.byteLength;
+            loadsMoved();
+            return [path, b];
+        }, (e) => {
+            loads.files.delete('hd/f/' + path);
+            loadsMoved();
+            throw e;
+        });
+    }));
     artFrameP.then(() => artBackground(index)).then(artIdleResolve);
     return {index, eager};
 })));
