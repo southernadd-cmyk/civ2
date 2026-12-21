@@ -155,6 +155,15 @@ try{
  // then found a city. Reads are observations only; all actions use keys.
  const state=()=>evaluate('window.civ2SwitchState');
  const labels=()=>evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
+ // CVP0: the global menu on every screen; music off and on again
+ await chooseAcrossPages(/^Menu…$/);
+ await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>/^Music: On$/.test(b.textContent))');
+ await select(/^Music: On$/);
+ await wait('window.civ2SwitchMusic.on===false && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Music: Off$/.test(b.textContent))');
+ await select(/^Music: Off$/);
+ await wait('window.civ2SwitchMusic.on===true');
+ await select(/^Back$/);
+ await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Move or attack")');
  async function chooseAcrossPages(pattern){
    for(let page=0;page<8;page++){
      await wait('document.querySelector("#switch-choices button")');
@@ -166,6 +175,7 @@ try{
    throw Error('Choice pagination exhausted: '+pattern);
  }
  // Native tutorial messages can arrive at any point between commands.
+ let researchAdvice=false;
  async function settleGameplay(condition,timeout=30000){
    for(let i=0;i<24;i++){
      await wait('('+condition+') || !!window.civ2SwitchDialog',timeout);
@@ -188,6 +198,11 @@ try{
      if(notice&&dialog.choices.some(c=>c.label==='Continue')){
        await chooseAcrossPages(/^Continue$/);
      }else if(/Which discovery should/i.test(dialog.title)){
+       // (the science advisor's advice, a separate game window, offered here)
+       if(dialog.note){
+         researchAdvice=true;console.log('Research advice offered:',JSON.stringify(dialog.note));
+         assert.ok((await labels()).includes("Read advisor's advice"),'Advice not offered: '+JSON.stringify(await labels()));
+       }
        const target=dialog.choices.find(c=>/^Alphabet$/i.test(c.label))||
          dialog.choices.find(c=>c.index>=0&&c.index<40);
        assert.ok(target,'No available research choice');
@@ -249,7 +264,11 @@ try{
        await wait('window.civ2SwitchDialog?.id!=='+dialog.id,15000);
      }else await sleep(250);
    }
-   if(moved)break;
+   if(moved){
+     const result=await evaluate('window.civ2SwitchResult');
+     assert.ok(result&&result.done&&result.command===candidate.i+1,'Move result not reported: '+JSON.stringify(result));
+     break;
+   }
    const now=await state();
    assert.equal(now?.unit?.id,start.unit.id,'Active unit changed without a verified move');
    if((await labels()).includes('Move or attack'))await select(/^Move or attack$/);

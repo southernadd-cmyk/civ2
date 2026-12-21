@@ -552,6 +552,14 @@ export async function runGame(opts) {
     let switchProduction = [], switchResearch = [];
     let switchHealth = null, switchTurn = null, switchBattles = [], battleSerial = 0;
     let switchPending = null, switchMoved = null, moveSerial = 0;
+    // (what became of the last order: {serial, command, done, reason}; reason
+    // 1 no moves left, 2 not possible there, 3 the game had moved on)
+    let switchResult = null, resultSerial = 0;
+    // (a game window beside the next decision: {title, text}, host_switch_note_begin)
+    let switchNote = null;
+    const publishResult = (command, done, reason) => {
+        switchResult = Object.freeze({serial: ++resultSerial, command, done: !!done, reason});
+    };
     let switchDialogs=[], switchDialogSerial=0;
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchState', {
@@ -575,7 +583,8 @@ export async function runGame(opts) {
         });
     if (switchEnabled) {
         Object.defineProperty(window, 'civ2SwitchDialog', {configurable:true,get:()=>{
-            const d=switchDialogs.at(-1);return d?Object.freeze({id:d.id,title:d.title,text:Object.freeze(d.text.slice()),choices:Object.freeze(d.choices.slice())}):null;
+            const d=switchDialogs.at(-1);return d?Object.freeze({id:d.id,title:d.title,text:Object.freeze(d.text.slice()),choices:Object.freeze(d.choices.slice()),
+                note:d.note?Object.freeze({title:d.note.title,text:Object.freeze(d.note.text.slice())}):null}):null;
         }});
         Object.defineProperty(window, 'civ2SwitchDialogSelect', {configurable:true,value:(id,index)=>{
             const d=switchDialogs.at(-1);
@@ -583,6 +592,28 @@ export async function runGame(opts) {
             d.pending=index;return true;
         }});
         Object.defineProperty(window, 'civ2SwitchMoved', {configurable:true,get:()=>switchMoved});
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchResult', {configurable: true, get: () => switchResult});
+    // The switch edition's music switch: the game's music heard or not
+    // (its gain at 0), kept between visits; the game plays on regardless,
+    // so turning it back on is heard at once
+    const MUSIC_KEY = 'civ2-switch-music';
+    let musicOn = true;
+    try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch (e) { /* storage refused */ }
+    const musicLevel = () => (musicOn || !switchEnabled ? music.volume : 0);
+    if (switchEnabled)
+        Object.defineProperty(window, 'civ2SwitchMusic', {
+            configurable: true, value: Object.freeze({
+                get on() { return musicOn; },
+                set(on) {
+                    musicOn = !!on;
+                    try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (e) { /* storage refused */ }
+                    if (music.gain)
+                        music.gain.gain.value = musicLevel();
+                    return musicOn;
+                }
+            })
+        });
         Object.defineProperty(window, 'civ2SwitchEmpire', {configurable:true,get:()=>switchEmpire});
         Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
         Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
@@ -640,7 +671,19 @@ export async function runGame(opts) {
         },
         host_switch_dialog_begin: title=>{
             if(!switchEnabled)return 0;
-            switchDialogs.push({id:++switchDialogSerial,title:cstr(title),text:[],choices:[],pending:-1});switchPending=null;return 1;
+            // (a note shown just before, e.g. the advisor's advice: offered with this decision)
+            const note=switchNote;switchNote=null;
+            switchDialogs.push({id:++switchDialogSerial,title:cstr(title),text:[],choices:[],pending:-1,note});switchPending=null;return 1;
+        },
+        host_switch_note_begin: (title) => {
+            if (!switchEnabled)
+                return 0;
+            switchNote = {title: cstr(title), text: []};
+            return 1;
+        },
+        host_switch_note_line: (ptr) => {
+            if (switchNote)
+                switchNote.text.push(cstr(ptr));
         },
         host_switch_dialog_text: ptr=>{const d=switchDialogs.at(-1);if(d)d.text.push(cstr(ptr));},
         host_switch_dialog_choice: (index,ptr)=>{const d=switchDialogs.at(-1);if(d)d.choices.push(Object.freeze({index,label:cstr(ptr)}));},
@@ -656,9 +699,16 @@ export async function runGame(opts) {
         host_switch_command: (phase,turn,slot,id,x,y) => {
             const request = switchPending;
             switchPending = null;
-            if(request?.command>=1000 && request.command<70000 && !switchCities.some(c=>c.slot===Math.floor((request.command-1000)/256)&&c.id===request.cityId))return 0;
-            return switchEnabled && !dialogOpen && matchesSwitchCommand(request,phase,turn,slot,id,x,y)
-                ? request.command : 0;
+            const taken = !(request?.command>=1000 && request.command<70000 && !switchCities.some(c=>c.slot===Math.floor((request.command-1000)/256)&&c.id===request.cityId)) &&
+                switchEnabled && !dialogOpen && matchesSwitchCommand(request,phase,turn,slot,id,x,y);
+            // (an order the game can no longer take: refused, said so)
+            if (request && !taken)
+                publishResult(request.command, 0, 3);
+            return taken ? request.command : 0;
+        },
+        host_switch_result: (command, done, reason) => {
+            if (switchEnabled)
+                publishResult(command, done, reason);
         },
         host_switch_tile: (x,y,terrain,river) => {
             if (switchEnabled) switchTiles.push(Object.freeze({x,y,terrain,river:!!river}));
@@ -865,7 +915,7 @@ export async function runGame(opts) {
                 src.buffer = buf;
                 if (!music.gain) {
                     music.gain = audio.createGain();
-                    music.gain.gain.value = music.volume;
+                    music.gain.gain.value = musicLevel();
                     music.gain.connect(audio.destination);
                 }
                 src.connect(music.gain);
@@ -892,7 +942,7 @@ export async function runGame(opts) {
         host_music_volume: (perMille) => {
             music.volume = Math.min(Math.max(perMille, 0), 1000) / 1000;
             if (music.gain)
-                music.gain.gain.value = music.volume;
+                music.gain.gain.value = musicLevel();
         },
         // network play: through a relay (net.js); without one, none
         host_net_local_addr: (buf, size) => {

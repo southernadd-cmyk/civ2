@@ -15,6 +15,8 @@ void host_switch_city(int slot, int id, const char *name, int x, int y, int size
                       int food, int shields, int trade, int science, int tax, int building);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_found")))
 void host_switch_found(int available);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_result")))
+void host_switch_result(int command, int done, int reason);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_view")))
 void host_switch_view(int x, int y, int w, int h);
 // The main map's drawing area in desktop pixels (the switch edition shows
@@ -167,14 +169,25 @@ static bool switch_economy(int cmd) {
 }
 extern "C" __attribute__((import_module("host"), import_name("host_switch_moved")))
 void host_switch_moved(int id,int x,int y);
+// The command this poll took from the panel (0: none) and why it was not
+// carried out (switch_command's result tells the panel either way)
+enum { SWITCH_REFUSED = 0, SWITCH_NO_MOVES = 1, SWITCH_NOT_HERE = 2 };
+static int switch_taken = 0, switch_reason = SWITCH_REFUSED;
+static bool switch_command_run(int phase);
 static bool switch_command(int phase) {
+  switch_taken = 0; switch_reason = SWITCH_REFUSED;
+  bool done = switch_command_run(phase);
+  if (switch_taken) host_switch_result(switch_taken, done ? 1 : 0, done ? 0 : switch_reason);
+  return done;
+}
+static bool switch_command_run(int phase) {
   // This runs on the engine's own stack, outside the message dispatcher.
   // Only the local single-player human turn may accept commands.
   if (game.multiplayer != 0 || !player_turn_active || !turn_loop.active ||
       autoplay.active || unit_move.in_progress) return false;
   int slot = game.active_unit;
   if (phase == 2) {
-    int cmd = host_switch_command(phase,game.turn,-1,0,-1,-1);
+    int cmd = switch_taken = host_switch_command(phase,game.turn,-1,0,-1,-1);
     if (moving_units_mode != 0) return false;
     if(cmd==14 || cmd==15) return switch_save(cmd);
     if(cmd>=1000) return switch_economy(cmd);
@@ -190,16 +203,21 @@ static bool switch_command(int phase) {
       moving_units_mode != 1 || !blink.unit_active ||
       !units[slot].id || units[slot].owner != *(i8 *)&human_civ ||
       !unit_is_selectable(slot) ||
-      (units[slot].flags & UNITF_AUTOMATED)) return false;
+      (units[slot].flags & UNITF_AUTOMATED)) {
+    // (an order queued for a unit that cannot take one now: taken and
+    // refused, not left to block every later order; slot -2 matches none)
+    if (phase == 1) host_switch_command(phase,game.turn,-2,0,-1,-1);
+    return false;
+  }
   const Unit &u = units[slot];
-  int cmd = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  int cmd = switch_taken = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
   if (cmd >= 16 && cmd <= 23) {
     // Map browsing changes only the native map viewport. It never issues a unit order.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
     static const int dy[8] = {-2,-1,0,1,2,1,0,-1};
     int dir=cmd-16, x=map_wrap_x(switch_focus_x+dx[dir]), y=switch_focus_y+dy[dir];
     if (switch_focus_x<0 || switch_focus_y<0 || !map_in_bounds(x,y) ||
-        !(tile_at(x,y)->visible & (1u << (unsigned)u.owner))) return false;
+        !(tile_at(x,y)->visible & (1u << (unsigned)u.owner))) { switch_reason = SWITCH_NOT_HERE; return false; }
     switch_focus_x=x; switch_focus_y=y;
     mapview_center_if_moved(x,y);
     switch_state(1);
@@ -212,7 +230,7 @@ static bool switch_command(int phase) {
     return true;
   }
   // Unit orders still need movement left; browsing, saving and economy do not.
-  if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) return false;
+  if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   if(cmd==14 || cmd==15) return switch_save(cmd);
   if(cmd>=1000) return switch_economy(cmd);
   if (cmd >= 1 && cmd <= 8) {
@@ -223,7 +241,7 @@ static bool switch_command(int phase) {
     for (int dir=0; dir<8; ++dir) {
       if (dir_dx_table_block.dir_dx_table[dir] == dx[cmd-1] &&
           dir_dy_table_block.dir_dy_table[dir] == dy[cmd-1]) {
-        if (!map_in_bounds(map_wrap_x(u.x+dx[cmd-1]),u.y+dy[cmd-1])) return false;
+        if (!map_in_bounds(map_wrap_x(u.x+dx[cmd-1]),u.y+dy[cmd-1])) { switch_reason = SWITCH_NOT_HERE; return false; }
         const int old_id=u.id, old_x=u.x, old_y=u.y;
         switch_state(0);
         unit_move_dir(slot,dir,3);

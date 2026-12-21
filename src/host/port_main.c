@@ -172,6 +172,8 @@ void HOST(switch_city)(Host *h, u32 slot, u32 id, u32 name, u32 x, u32 y, u32 si
                        u32 food, u32 shields, u32 trade, u32 science, u32 tax, u32 building)
 { (void)h; (void)slot; (void)id; (void)name; (void)x; (void)y; (void)size;
   (void)food; (void)shields; (void)trade; (void)science; (void)tax; (void)building; }
+void HOST(switch_result)(Host *h,u32 cmd,u32 done,u32 reason)
+{ (void)h;(void)cmd;(void)done;(void)reason; }
 void HOST(switch_view)(Host *h,u32 x,u32 y,u32 w,u32 hgt)
 { (void)h;(void)x;(void)y;(void)w;(void)hgt; }
 void HOST(switch_production)(Host *h,u32 city,u32 item,u32 name,u32 cost,u32 retained)
@@ -189,6 +191,8 @@ void HOST(switch_dialog_text)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_dialog_choice)(Host *h,u32 index,u32 text) { (void)h;(void)index;(void)text; }
 u32 HOST(switch_dialog_poll)(Host *h) { (void)h;return (u32)-1; }
 void HOST(switch_dialog_end)(Host *h) { (void)h; }
+u32 HOST(switch_note_begin)(Host *h,u32 title) { (void)h;(void)title;return 0; }
+void HOST(switch_note_line)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_empire)(Host *h,u32 name,u32 government,u32 year,u32 gold,
  u32 city_count,u32 population,u32 units_count,u32 military,u32 attack,u32 defense,
  u32 tax,u32 science,u32 trade,u32 tax_rate,u32 science_rate,u32 advances_count)

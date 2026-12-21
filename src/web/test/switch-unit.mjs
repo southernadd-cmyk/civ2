@@ -1,9 +1,32 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {Scan, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations} from '../switch.js';
+import {Scan, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
+// One pager: fixed choices on every page, Next page room kept, nothing lost
+{
+  const own=[...Array(11)].map((_,i)=>({label:'c'+i})), fixed=[{label:'Back',fixed:true},{label:'Menu',fixed:true}];
+  const all=[...own,...fixed];
+  const p0=pageChoices(all,6,0);
+  assert.equal(p0.pages,4);
+  assert.deepEqual(p0.items.map(c=>c.label),['c0','c1','c2']);
+  assert.deepEqual(p0.fixed.map(c=>c.label),['Back','Menu']);
+  const seen=[];for(let i=0;i<p0.pages;i++)seen.push(...pageChoices(all,6,i).items.map(c=>c.label));
+  assert.deepEqual(seen,own.map(c=>c.label));
+  const short=pageChoices([{label:'a'},{label:'b'},...fixed],6,0);
+  assert.equal(short.pages,1);assert.deepEqual(short.items.map(c=>c.label),['a','b']);
+}
+// The compass wraps round a round world as the engine publishes it
+{
+  const tiles=[{x:1,y:4,terrain:2},{x:9,y:3,terrain:1}];   // (east is two columns on the staggered grid)
+  const d=compassTiles({x:9,y:4},tiles,{width:10,flat:false});
+  assert.equal(d[2].tile?.x,1,'East of the last columns wraps round');
+  assert.equal(compassTiles({x:9,y:4},tiles,{width:10,flat:true})[2].tile,null);
+}
+assert.equal(resultLabel({done:true}),'Done');
+assert.equal(resultLabel({done:false,reason:1}),'No moves left');
+assert.equal(resultLabel({done:false,reason:3}),'The game moved on. Choose again.');
 assert.equal(cycleSetting('a', ['a', 'b']), 'b');
 assert.equal(cycleSetting('b', ['a', 'b']), 'a');
 const knownTiles=[
