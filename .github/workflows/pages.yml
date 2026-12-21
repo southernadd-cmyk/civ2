@@ -149,6 +149,13 @@ jobs:
                        '.cue', '.iso', '.bin', '.img', '.ini', '.dat', '.lnk', '.log')
           notices = {'data/fonts/OFL.txt', 'data/fonts/OFL-UncialAntiqua.txt', 'data/music/README.txt', 'hd/THIRD-PARTY.txt'}
           sounds = ('data/music/', 'data/sound/', 'data/wonders/')
+          # (hd/f/<path>: each file of hd/art.bin on its own, byte for byte)
+          artbin, at = {}, 0
+          with open(os.path.join(web, 'hd', 'art.bin'), 'rb') as ab:
+              blob = ab.read()
+          for path, size in json.load(open(os.path.join(web, 'hd', 'index.json'))):
+              artbin[path] = blob[at:at + size]
+              at += size
           count = 0
           for d, _, files in os.walk(web):
               for f in files:
@@ -158,6 +165,10 @@ jobs:
                   plain = low[:-3] if low.endswith('.gz') else low
                   if rel == 'hd/art.bin':
                       continue                    # (the art pack: hd/index.json, checked below)
+                  if rel.startswith('hd/f/'):
+                      if artbin.get(rel[5:]) != open(os.path.join(d, f), 'rb').read():
+                          bad.append(rel + ' (not hd/art.bin\'s file of that path)')
+                      continue                    # (hd/art.bin's, checked below with it)
                   if rel in ('data/fonts_win.bin.gz', 'data/fonts_win_aa.bin.gz'):
                       if gzip.open(os.path.join(d, f)).read() != open(os.path.join(native, f[:-3]), 'rb').read():
                           bad.append(rel + ' (not OpenCiv2\'s own data/native)')

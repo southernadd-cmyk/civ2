@@ -242,7 +242,8 @@ async function main() {
             .map((e) => e[0]).filter((n) => n.startsWith('hd-extra/') || n.startsWith('heralds/'));
         log(`OpenCiv2's own pictures and heralds on the site: ${extra.length ? extra.join(' ') : 'none (no data/native/heralds nor hd-extra)'}`);
         for (const n of extra)
-            if (!await evaluate(`!!window.civ2Fs.get(${JSON.stringify('/data/' + n)})`))
+            // (a picture is a lazy file until the game draws it: there, not yet fetched)
+            if (!await evaluate(`window.civ2Fs.files.has(${JSON.stringify('/data/' + n)})`))
                 throw new Error(`${n} (data/native/heralds, hd-extra) not in the game's files`);
         // OpenCiv2's own music (the site's data/music: make own-assets): with
         // HD graphics all its tracks fetched, the game's own Music/TrackNN or

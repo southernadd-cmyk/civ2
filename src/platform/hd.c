@@ -32,6 +32,7 @@
 #include <limits.h>
 #include <math.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "plat.h"
 #include "hd.h"
 #include "../host/host.h"
@@ -161,11 +162,10 @@ static unsigned load_portraits(const char *dir)
     int id;
     for (id = 220; id <= 261; id++) {
         Entry *more, *a;
-        FILE *f;
+        struct stat st;
         snprintf(path, sizeof path, "%s/leader-%d.webp", dir, id);
-        if (!(f = fopen(path, "rb")))
+        if (stat(path, &st) != 0)   /* (seen, not opened: in the browser not yet fetched) */
             continue;
-        fclose(f);
         if (!(more = realloc(entries, (nentries + 1) * sizeof *entries)))
             break;
         entries = more;
@@ -380,6 +380,7 @@ static Entry *decode(int id)
         decoded_bytes += (uint64_t)a->pw * a->ph * 4;
         return a;
     }
+    host_file_ready(a->file);   /* (the browser fetches a picture only now: main.js, artFetch) */
     if (!(file = read_file(a->file, &len))) {
         plat_log("HD graphics: cannot read %s\n", a->file);
         return NULL;
@@ -2541,12 +2542,10 @@ int hd_herald_find(const char *code, HdHerald *h, char *path, size_t n)
             continue;
         while (!found && fgets(line, sizeof line, f))
             if (line[0] != '#' && hd_herald_parse(line, h) && !strcmp(h->code, want)) {
-                FILE *g;
+                struct stat st;
                 snprintf(path, n, "%s/%s/%s", plat_data_dir, dirs[d], h->file);
-                if ((g = fopen(path, "rb"))) {
-                    fclose(g);
+                if (stat(path, &st) == 0)   /* (seen, not opened: video.c reads it) */
                     found = 1;
-                }
             }
         fclose(f);
     }

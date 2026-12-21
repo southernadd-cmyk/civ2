@@ -61,8 +61,10 @@ OpenCiv2's own heralds and historical leaders' portraits
 make web runs first; not in the repository; none with OWN_ASSETS=) and HD
 pictures (data/native/hd-extra, the local staging folder) as one file,
 hd/art.bin, the files one after another as hd/index.json lists them
-([path, size]: hd/..., heralds/..., portraits/..., hd-extra/...): the page fetches it when
-the game wants HD graphics and puts the files where hd.c looks for them;
+([path, size]: hd/..., heralds/..., portraits/..., hd-extra/...), and each
+file on its own as hd/f/<path>: when the game wants HD graphics the page
+puts the lists in where hd.c looks for them and fetches each picture when
+the game is about to draw it, the rest in the background;
 the art's licence and notices beside it.  Without the art (make web HD_ART=: left out even where
 data/native/hd is made) only OpenCiv2's own pictures: the game then has no
 HD art (Classic graphics).
@@ -345,6 +347,11 @@ def write_art():
                     data = open(os.path.join(native, d, name), 'rb').read()
                     f.write(data)
                     index.append([d + '/' + name, len(data)])
+                    # (each file on its own too, hd/f/<path>: the page fetches
+                    # a picture when the game is about to draw it)
+                    os.makedirs(os.path.join(out, 'f', d), exist_ok=True)
+                    with open(os.path.join(out, 'f', d, name), 'wb') as g:
+                        g.write(data)
     with open(os.path.join(out, 'index.json'), 'w') as f:
         json.dump(index, f)
     if art and os.path.exists(os.path.join(native, 'hd', TITLE)):

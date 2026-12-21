@@ -161,7 +161,7 @@ static void put32(unsigned char *p, DWORD v) { p[0] = (unsigned char)v; p[1] = (
 
 static HRESULT open_own_herald(PAVIFILE *pf, const char *name, const HdHerald *h, const char *path)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = (host_file_ready(path), fopen(path, "rb"));   /* (the browser fetches it only now) */
     unsigned char *data = NULL;
     long size = 0;
     HdAnim *anim;
