@@ -264,7 +264,9 @@ try{
      if(await evaluate(completed)){moved=true;break;}
      const dialog=await evaluate('window.civ2SwitchDialog');
      if(dialog){
-       assert.ok(/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'),'Unexpected movement dialog '+JSON.stringify(dialog));
+       // (tutorial tips, and the game's random Continue-only reports: a village's scrolls, ...)
+       assert.ok((/^Civ Tutorial/i.test(dialog.title)&&dialog.choices.some(c=>c.label==='Continue'))||
+         (dialog.choices.length===1&&dialog.choices[0].label==='Continue'),'Unexpected movement dialog '+JSON.stringify(dialog));
        await select(/^Continue$/);
        await wait('window.civ2SwitchDialog?.id!=='+dialog.id,15000);
      }else await sleep(250);
