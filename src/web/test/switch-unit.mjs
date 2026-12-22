@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {Scan, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -47,29 +47,9 @@ assert.deepEqual(preferences(defaults, {scanInterval: 3000, autoScan: false, vol
   ...defaults, scanInterval: 3000, autoScan: false
 });
 
-const scan = new Scan();
-const manual = {...defaults, autoScan: false};
-scan.step(3, manual);
-assert.equal(scan.index, 0, 'manual scan starts at the first choice');
-assert.equal(scan.press('Enter', 1000, manual, 3), 0, 'Enter selects the highlighted item');
-assert.equal(scan.press('Enter', 1010, manual, 3), null, 'repeat filter blocks a rapid duplicate');
-scan.reset();
-assert.equal(scan.press('Space', 2000, manual, 3), null);
-assert.equal(scan.index, 0, 'Space advances one-switch manual scanning');
-assert.equal(scan.press('Enter', 2100, manual, 3), 0);
-
-const automatic = {...defaults, autoScan: true, parking: 'chosen'};
-scan.reset();
-scan.step(2, automatic);
-assert.equal(scan.index, 0);
-assert.equal(scan.press('Enter', 3000, automatic, 2), 0);
-assert.equal(scan.parked, true, 'chosen-item parking holds the scan');
-assert.equal(scan.press('Enter', 3200, automatic, 2), null);
-assert.equal(scan.parked, false, 'Enter resumes a parked scan');
-
-const autoPark = {...defaults, autoScan: true, parking: 'auto', loopsBeforeParking: 1};
-scan.reset();
-scan.step(1, autoPark);
-scan.step(1, autoPark);
-assert.equal(scan.parked, true, 'automatic parking activates after configured loops');
+// The panel's settings as patches for the hub's shared managers
+assert.deepEqual(splitSettings({scanInterval:3000,inputSensitivity:100,autoScan:true,parking:'auto',pitch:1.25,voiceName:'x',unknown:1}),
+  {scan:{scanSpeedIndex:2,inputSensitivityIndex:1,autoScan:true,parking:'auto'},voice:{pitch:1.25,voiceName:'x'}});
+assert.deepEqual(SHARED_MODULES.slice(0,1),['platform']);
+assert.equal(SHARED_MODULES.at(-1),'voice-manager');
 console.log('Switch scanner unit tests passed');

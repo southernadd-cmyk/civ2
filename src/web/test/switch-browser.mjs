@@ -51,7 +51,7 @@ try{
    assert.deepEqual(result,{page:true,panel:true,buttons:true});
  };
  await send('Page.enable');
- await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('civ2-switch-settings',JSON.stringify({autoScan:false,ttsEnabled:false}))"});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:false}));localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}))"});
  await send('Page.navigate',{url:url+'?switch=1'});
  await wait('window.civ2Start && document.querySelector("#switch-choices button")');
  await fit();await shot('launch');
