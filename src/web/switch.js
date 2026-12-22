@@ -1,5 +1,5 @@
 // Experimental scanner for real browser controls and read-only terrain.
-export const defaults = Object.freeze({autoScan:true,scanInterval:2000,inputSensitivity:50,spaceBrake:true,waitForSpeech:false,parking:'off',loopsBeforeParking:2,ttsEnabled:true,rate:1,pitch:1,volume:1,voiceName:''});
+export const defaults = Object.freeze({autoScan:false,scanInterval:2000,inputSensitivity:50,spaceBrake:true,waitForSpeech:false,parking:'off',loopsBeforeParking:2,ttsEnabled:true,rate:1,pitch:1,volume:1,voiceName:''});
 export function preferences(p, patch) {
     const q={...p,...patch}, r={...defaults};
     for(const k of ['autoScan','spaceBrake','waitForSpeech','ttsEnabled']) if(typeof q[k]==='boolean') r[k]=q[k];
@@ -18,17 +18,26 @@ export const tutorialLessons=Object.freeze([
     {title:'Discover technology',text:'Open Empire management, then Research. Select an available advance and confirm it. Science output contributes to discoveries.',tip:'The science council shows progress in beakers.'},
     {title:'Finish a turn',text:'After your units finish their orders, the End turn choice becomes available. Other civilizations take their turns before you act again.',tip:'Use Save or load from Empire management to keep your progress.'}
 ]);
-export class Scan {
-    constructor(){this.reset();}
-    reset(preserve=false){const last=this.last,parked=this.parked;this.index=-1;this.loops=0;this.parked=preserve&&!!parked;this.brake=false;this.last=preserve&&last?last:{};}
-    step(n,p){if(!n||this.parked)return;this.index++;if(this.index>=n){this.index=-1;this.loops++;if(p.parking==='auto'&&this.loops>=p.loopsBeforeParking)this.parked=true;}}
-    press(key,now,p,n){if(now-(this.last[key]??-Infinity)<p.inputSensitivity)return null;this.last[key]=now;
-        if(key==='Space'){if(this.parked)return null;if(p.autoScan){if(p.spaceBrake)this.brake=!this.brake;}else this.step(n,p);return null;}
-        if(key!=='Enter')return null;
-        if(this.parked){this.parked=false;this.loops=0;this.index=-1;return null;}
-        if(this.index<0||this.index>=n)return null;
-        const i=this.index;if(p.parking==='chosen')this.parked=true;return i;
+// The hub's shared scanner (src/web/shared, UPSTREAM.md), loaded in the
+// switch edition only, in this order
+export const SHARED_MODULES=Object.freeze(['platform','scan-status-badge','choice-scan','choice-scan-adapter','scan-manager','voice-manager']);
+function loadShared(){
+    return SHARED_MODULES.reduce((done,name)=>done.then(()=>new Promise((ok,fail)=>{
+        if(name==='platform'&&window.NarbePlatform)return ok();
+        const e=document.createElement('script');e.src='shared/'+name+'.js';e.onload=ok;e.onerror=()=>fail(Error('shared/'+name+'.js'));document.head.append(e);
+    })),Promise.resolve());
+}
+export const SCAN_SPEEDS=Object.freeze([1000,2000,3000,4000,5000]), SENSITIVITIES=Object.freeze([50,100,200,300]);
+// The panel's settings as patches for the shared managers -> {scan, voice}
+export function splitSettings(patch){
+    const scan={},voice={};
+    for(const [k,v] of Object.entries(patch||{})){
+        if(k==='scanInterval')scan.scanSpeedIndex=SCAN_SPEEDS.indexOf(v);
+        else if(k==='inputSensitivity')scan.inputSensitivityIndex=SENSITIVITIES.indexOf(v);
+        else if(['autoScan','parking','loopsBeforeParking','spaceBrake','waitForSpeech'].includes(k))scan[k]=v;
+        else if(['ttsEnabled','rate','pitch','volume','voiceName'].includes(k))voice[k]=v;
     }
+    return {scan,voice};
 }
 const terrainNames=['Desert','Plains','Grassland','Forest','Hills','Mountains','Tundra','Glacier','Swamp','Jungle','Ocean'];
 export function tileLabel(t){return 'Tile '+t.x+', '+t.y+': '+(terrainNames[t.terrain]||'Unexplored')+(t.river?', river':'');}
@@ -87,16 +96,27 @@ export function empireReports(e){return [
     'Tax rate '+e.taxRate+' percent, science '+e.scienceRate+' percent, luxury '+(100-e.taxRate-e.scienceRate)+' percent',
     'Units '+e.unitsCount+', military units '+e.military+', base attack '+e.attack+', base defence '+e.defense
 ];}
-export function installSwitch() {
+export async function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
-    const scan=new Scan();let p={...defaults},choices=[],signature='',speaking=false,epoch=0,lastTick=0;
-    let speechDeadline=0;
+    document.documentElement.classList.add('switch-edition');
+    try{await loadShared();}catch(e){console.error('Switch edition: the shared scanner did not load',e);return;}
+    const manager=window.NarbeScanManager, voice=window.NarbeVoiceManager;
     const standalone=parent===window;
-    if(standalone){try{p=preferences(defaults,JSON.parse(localStorage.getItem('civ2-switch-settings')||'{}'));}catch{}}
+    // (the panel's own settings from before the shared scanner, kept once
+    // where the hub keeps its own, unless the hub's are there already)
+    try{const old=localStorage.getItem('civ2-switch-settings');
+        if(old!==null){const q=splitSettings(preferences(defaults,JSON.parse(old)));
+            if(localStorage.getItem('narbe-scan-settings')===null)manager.updateSettings(q.scan);
+            if(localStorage.getItem('narbe-voice-settings')===null)voice.updateSettings(q.voice);
+            localStorage.removeItem('civ2-switch-settings');}}catch{}
+    const currentPrefs=()=>({...defaults,...manager.getSettings(),...voice.getSettings()});
+    let p=currentPrefs(),choices=[],signature='',hl={index:-1,parked:false,braked:false};
+    manager.subscribe(()=>{p=currentPrefs();});voice.onSettingsChange(()=>{p=currentPrefs();});
+    const voiceName=()=>voice.getVoiceDisplayName(voice.getCurrentVoice());
     let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceDone=false;
     document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
-    panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status" aria-live="polite" aria-atomic="true"></div><div id="switch-choices" role="group" aria-labelledby="sw-heading"></div><footer id="sw-footer"></footer>';
+    panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status" aria-live="polite" aria-atomic="true"></div><div id="sw-scan-badge"></div><div id="switch-choices" role="group" aria-labelledby="sw-heading"></div><footer id="sw-footer"></footer>';
     document.body.append(panel);
     const hero=document.createElement('section');
     hero.id='sw-title-art';
@@ -147,7 +167,7 @@ export function installSwitch() {
         }else{
             add('p',standalone?'Settings are saved on this device.':'Settings are inherited from your game hub.');
             const g=add('div','',settingsView,'sw-settings-grid');
-            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',p.scanInterval/1000+' seconds'],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Space brake',p.spaceBrake?'On':'Off']]){
+            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',p.scanInterval/1000+' seconds'],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Space brake',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
                 const item=add('div','',g,'sw-setting-card');add('strong',value,item);add('small',label,item);
             }
             add('footer','Space scans or pauses. Enter selects.');
@@ -155,12 +175,12 @@ export function installSwitch() {
     }
     function settingsChoices(){
         const back=()=>{settingsPage='';menu=settingsReturn;signature='';refresh();};
-        if(!standalone)return [{label:'Read inherited settings',run:()=>say((p.autoScan?'Automatic':'Manual')+' scanning, '+p.scanInterval/1000+' seconds, speech '+(p.ttsEnabled?'on':'off'))},{label:'Back',run:back}];
+        if(!standalone)return [{label:'Read inherited settings',run:()=>say((p.autoScan?'Automatic':'Manual')+' scanning, '+p.scanInterval/1000+' seconds, speech '+(p.ttsEnabled?'on':'off')+', voice '+voiceName()+', pitch '+p.pitch)},{label:'Back',run:back}];
         const option=(label,key,values,format=v=>String(v))=>({label:label+': '+format(p[key]),run:()=>{change({[key]:cycleSetting(p[key],values)});signature='';refresh();say(label+': '+format(p[key]));}});
         const toggle=(label,key)=>option(label,key,[false,true],v=>v?'On':'Off');
         const next=page=>({label:page==='main'?'Scan settings':'Speech settings',run:()=>{settingsPage=page==='main'?'scan':'speech';signature='';refresh();}});
         if(settingsPage==='scan')return [option('Scanning','autoScan',[false,true],v=>v?'Automatic':'Manual'),option('Scan interval','scanInterval',[1000,2000,3000,4000,5000],v=>v/1000+' seconds'),toggle('Space brake','spaceBrake'),option('Parking','parking',['off','chosen','auto']),option('Input sensitivity','inputSensitivity',[50,100,200,300],v=>v+' ms'),option('Loops before parking','loopsBeforeParking',[1,2,3]),{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
-        if(settingsPage==='speech')return [toggle('Speech','ttsEnabled'),toggle('Wait for speech','waitForSpeech'),option('Speech rate','rate',[.5,.75,1,1.25,1.5,2]),option('Voice volume','volume',[.25,.5,.75,1]),{label:'Preview voice',run:()=>say('Welcome to Civilization Two Switch Edition')},{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
+        if(settingsPage==='speech')return [toggle('Speech','ttsEnabled'),toggle('Wait for speech','waitForSpeech'),{label:'Voice: '+voiceName(),run:()=>{voice.cycleVoice();p=currentPrefs();signature='';refresh();say('Voice: '+voiceName());}},option('Pitch','pitch',[.5,.75,1,1.25,1.5]),option('Speech rate','rate',[.5,.75,1,1.25,1.5,2]),option('Voice volume','volume',[.25,.5,.75,1]),{label:'Preview voice',run:()=>say('Welcome to Civilization Two Switch Edition')},{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
         return [next('main'),next('speech'),{label:'Restore defaults',run:()=>{change(defaults);signature='';refresh();}},{label:'Back',run:back}];
     }
     const empireView=document.createElement('section');
@@ -296,6 +316,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #switch-panel button{box-sizing:border-box;font:600 clamp(16px,1.65vw,25px)/1.18 system-ui,sans-serif;min-width:0;min-height:0;width:100%;padding:.4em .55em;margin:0;border:2px solid #73858c;border-radius:5px;background:#283842;color:#fff9e9;box-shadow:none;overflow-wrap:anywhere;overflow:hidden;text-align:left;}
 #switch-panel button.switch-focus,.switch-edition dialog button.switch-focus{background:#ffe19b!important;color:#101820!important;border-color:#fff!important;outline:3px solid #fff!important;outline-offset:0!important;box-shadow:inset 0 0 0 3px #9a6820!important;}
 #switch-panel button.switch-focus:before{content:'▶ ';font-weight:bold;}
+#switch-panel [data-narbe-scan-paused]{outline:4px dotted #fff;outline-offset:3px;}
+#sw-scan-badge:empty{display:none;}
+.narbe-scan-status-badge{display:inline-block;margin:.3em 0;padding:.2em .7em;border-radius:999px;background:#ffdf86;color:#111820;font-weight:800;}
 #sw-title-art{display:none;position:fixed;inset:0 var(--sw-side) 0 0;z-index:4;background:linear-gradient(0deg,#101820e8,#10182020),url('hd/title.webp') center/cover no-repeat;background-color:#29363c;color:#ffe6a5;align-items:flex-end;justify-content:center;padding:clamp(18px,4vw,64px);box-sizing:border-box;text-align:center;pointer-events:none;}
 .switch-edition.sw-launch #sw-title-art,.switch-edition.sw-setup #sw-title-art{display:flex;}
 .switch-edition.sw-launch #front{opacity:0;pointer-events:none;}
@@ -427,7 +450,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
     document.head.append(style);
-    function say(label){const id=++epoch;speaking=false;if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!p.ttsEnabled||!label)return;const u=new SpeechSynthesisUtterance(label);u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;const v=speechSynthesis.getVoices().find(v=>v.name===p.voiceName);if(v)u.voice=v;speaking=true;speechDeadline=performance.now()+15000;u.onend=u.onerror=()=>{if(epoch===id)speaking=false;};speechSynthesis.speak(u);}
+    // (the hub's voice: its chosen voice, pitch and rate, and the hub's own speaker inside it)
+    function say(label){if(!label){voice.cancel();return null;}return voice.speak(label);}
     // Leave: in the hub, back to it; on its own, the page again without ?switch=1
     function leave(){globalMenu=null;if(parent!==window){try{const origin=new URL(document.referrer).origin;if(/^https?:/.test(origin))parent.postMessage({action:'focusBackButton'},origin);}catch{}return;}
         const u=new URL(location.href);u.searchParams.delete('switch');location.href=u.href;}
@@ -588,7 +612,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 }
             }
         }
-        if(d&&scan.index>=0&&choices[scan.index]?.element)choices[scan.index].element.classList.add('switch-focus');
+        if(d&&hl.index>=0&&choices[hl.index]?.element)choices[hl.index].element.classList.add('switch-focus');
         if(!d&&!nativeDialog&&menu==='unit-actions'&&battles.length)list.push({label:'Repeat last battle',run:()=>say(battleLabel(battles.at(-1)))});
         // The global menu takes the panel while open; elsewhere it is the last choice
         if(!d&&globalMenu){key='global:'+globalMenu+':'+musicOn()+':'+p.ttsEnabled;list=globalChoices(window.civ2SwitchState);}
@@ -644,17 +668,35 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
-        signature=key;choices=list;scan.reset(true);lastTick=performance.now();buttons.replaceChildren();
-        choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});paint(false);if(announcement){status.textContent=announcement;say(announcement);}
+        signature=key;choices=list;hl={index:-1,parked:false,braked:false};buttons.replaceChildren();
+        choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});
+        // (the scanner's items: one per choice, its label as its identity)
+        const seen=new Map();
+        scanner.sync({key:signature,items:choices.map(c=>{const n=(seen.get(c.label)||0)+1;seen.set(c.label,n);return {id:n>1?c.label+' ('+n+')':c.label,label:c.label,element:c.button,choice:c};})});
+        paint();if(announcement){status.textContent=announcement;say(announcement);}
     }
-    function paint(speak){choices.forEach((c,i)=>{const active=i===scan.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[scan.index]?.advance));const label=choices[scan.index]?.label;if(label&&!scan.parked&&!scan.brake){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:'Choice '+(scan.index+1)+' of '+choices.length}));}else status.textContent=(scan.parked?'Parked — Enter to resume':scan.brake?'Scan paused':'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));if(speak&&!scan.brake&&!scan.parked)say(label||'');}
-    function change(patch){p=preferences(p,patch);if(standalone){try{localStorage.setItem('civ2-switch-settings',JSON.stringify(p));}catch{}}scan.reset();lastTick=performance.now();say('');paint(false);}
-    function receive(e){if(e.source!==parent||parent===window)return;let origin;try{origin=new URL(document.referrer).origin;}catch{return;}if(e.origin!==origin||!e.data?.settings)return;if(['narbe-scan-settings-changed','narbe-voice-settings-changed'].includes(e.data.type))change(e.data.settings);}
-    window.addEventListener('message',receive);
-    if(parent!==window){try{const origin=new URL(document.referrer).origin;for(const type of ['narbe-scan-settings-request','narbe-voice-settings-request'])parent.postMessage({type},origin);}catch{}}
-    window.addEventListener('keydown',e=>{if(e.code!=='Space'&&e.code!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat||document.hidden)return;refresh();const i=scan.press(e.code,performance.now(),p,choices.length);if(i!==null){choices[i].run();refresh();paint(false);}else {lastTick=performance.now();paint(!scan.brake&&!scan.parked&&e.code==='Space'&&!p.autoScan);}},true);
-    window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();e.stopImmediatePropagation();}},true);
-    document.addEventListener('visibilitychange',()=>{scan.reset();say('');lastTick=performance.now();paint(false);});
-    setInterval(()=>{if(document.hidden)return;refresh();const now=performance.now();if(speaking&&now>speechDeadline)speaking=false;if(p.autoScan&&!scan.brake&&!scan.parked&&(!p.waitForSpeech||!speaking)&&now-lastTick>=p.scanInterval){lastTick=now;scan.step(choices.length,p);paint(true);}},100);
+    function paint(){choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=(hl.parked?'Parked — Enter to resume':'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));}
+    // (settings changed here are the hub's: one set for every hub game on this site)
+    function change(patch){const q=splitSettings(patch);manager.updateSettings(q.scan);voice.updateSettings(q.voice);p=currentPrefs();paint();}
+    // The hub's shared scanner: scanning, Space brake, parking, wait for speech
+    const scanner=window.NarbeChoiceScanAdapter.create({statusHost:panel.querySelector('#sw-scan-badge'),stateHost:panel,holdThreshold:500,
+        speak:t=>voice.speak(t),
+        onHighlight(item,state){hl={index:item?.choice?choices.indexOf(item.choice):-1,parked:!!state?.parked,braked:!!state?.braked};paint();},
+        onSelect(item){if(item?.choice){item.choice.run();refresh();}}});
+    // Keys as the hub's games take them (after the shared input guard):
+    // Enter selects on release; Space steps (Step mode; held, steps back) or
+    // brakes (Auto Scan)
+    let held=null,brake=false,reverse=false,holdTimer=0;
+    const keyCode=e=>e.code==='NumpadEnter'?'Enter':e.code;
+    function cancelInput(){clearTimeout(holdTimer);held=null;reverse=false;brake=false;scanner.cancelInput();}
+    window.addEventListener('keydown',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat||held||document.hidden)return;
+        refresh();held=k;reverse=false;brake=k==='Space'&&scanner.brakePress();if(!brake)scanner.setInputHeld(true);
+        if(k==='Space'&&!manager.getSettings().autoScan){const backwards=()=>{reverse=true;scanner.step(-1);holdTimer=setTimeout(backwards,manager.getScanInterval());};holdTimer=setTimeout(backwards,500);}},true);
+    window.addEventListener('keyup',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();if(held!==k)return;clearTimeout(holdTimer);held=null;
+        if(brake){scanner.brakeRelease();brake=false;return;}scanner.setInputHeld(false);if(reverse){reverse=false;return;}
+        if(k==='Space'&&!manager.getSettings().autoScan)scanner.step(1);else scanner.select();},true);
+    window.addEventListener('blur',cancelInput);window.addEventListener('narbe-input-cancelled',cancelInput);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelInput();});
+    setInterval(()=>{if(!document.hidden)refresh();},100);
     refresh();
 }

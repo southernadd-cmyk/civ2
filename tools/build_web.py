@@ -109,6 +109,9 @@ ASYNC_IMPORTS = ['host.host_wait_event', 'host.host_poll_event', 'host.host_dela
 PAGE = ['index.html', 'main.js', 'host.js', 'wasi.js', 'store.js', 'zip.js', 'saves.js', 'setup_run.js',
         'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js',
         'art-start.json', 'favicon.svg']
+# The hub's shared switch scanner (src/web/shared/UPSTREAM.md), served as shared/
+SHARED = ['platform.js', 'scan-status-badge.js', 'choice-scan.js', 'choice-scan-adapter.js',
+          'scan-manager.js', 'voice-manager.js', 'LICENSE']
 FONTS = ['fonts_win.bin']   # (fonts_win_aa.bin: split, write_aa_fonts)
 LANG = os.path.join(ROOT, 'data', 'native', 'lang')
 
@@ -572,6 +575,9 @@ def main():
     build_setup()
     for f in PAGE:
         shutil.copy(os.path.join(SRC, f), os.path.join(OUT, f))
+    os.makedirs(os.path.join(OUT, 'shared'), exist_ok=True)
+    for f in SHARED:
+        shutil.copy(os.path.join(SRC, 'shared', f), os.path.join(OUT, 'shared', f))
     for f in ('hd-pack.json', 'choices.json', 'hdpack.js'):
         if os.path.exists(os.path.join(OUT, f)):
             os.remove(os.path.join(OUT, f))     # (an older build's)
