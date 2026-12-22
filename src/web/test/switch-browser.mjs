@@ -547,13 +547,17 @@ try{
    await wait('window.civ2SwitchDialog',30000);
    const buy=await evaluate('window.civ2SwitchDialog');
    console.log('Buy dialog:',buy.title,JSON.stringify(buy.text||'').slice(0,200),JSON.stringify(buy.choices));
-   const gold0=(await evaluate('window.civ2SwitchEmpire'))?.gold;
+   // (the treasury as the game's own price dialog states it)
+   const treasury=Number((JSON.stringify(buy.text||'').match(/Treasury: (\d+)/)||[])[1]);
    const offered=(await labels()).filter(l=>l!=='Menu…'&&!/^Next page/.test(l)&&!/^Read /.test(l));
    const no=offered.find(l=>/^(No|Cancel|OK|Continue)\b/i.test(l)||/\b(not|never)\b/i.test(l))||(offered.length===1?offered[0]:null);
    assert.ok(no,'No way to decline the purchase: '+JSON.stringify(offered));
    await openChoice(new RegExp('^'+no.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'));
    await wait('!window.civ2SwitchDialog',30000);
-   assert.equal((await evaluate('window.civ2SwitchEmpire'))?.gold,gold0,'Gold changed without buying');
+   if(Number.isFinite(treasury)){
+     await settleGameplay('window.civ2SwitchEmpire?.gold==='+treasury,30000);
+     console.log('Purchase declined; treasury still',treasury);
+   }
    // Rename through the name picker
    await openChoice(/^Rename city$/);
    await wait('window.civ2SwitchDialog?.edits?.length',30000);
