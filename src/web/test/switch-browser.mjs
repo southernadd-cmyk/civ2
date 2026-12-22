@@ -601,7 +601,7 @@ try{
    };
    await openChoice(/^Advisors$/);
    await openChoice(/^City Status/i);
-   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0',30000);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole report")',30000);
    const report=await labels();
    console.log('City Status report:',JSON.stringify(report.slice(0,10)));
    assert.ok(report.some(l=>l.includes(city.name)),'City Status does not name '+city.name);
@@ -610,12 +610,12 @@ try{
    await openChoice(/^Back to management$/);
    await openChoice(/^Kingdom$/);
    await openChoice(/^Tax Rate/i);
-   await wait('window.civ2SwitchWindow?.kind===2 && !!window.civ2SwitchWindow.rates',30000);
+   await wait('window.civ2SwitchWindow?.kind===2 && !!window.civ2SwitchWindow.rates && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read rates")',30000);
    const r0=await evaluate('window.civ2SwitchWindow.rates');
    const up=r0.tax<r0.max, want=up?r0.tax+1:r0.tax-1;
    await fit();await shot('tax-rates');
    await openChoice(new RegExp('^Tax '+r0.tax*10+'%.* — '+(up?'raise':'lower')+' to '+want*10+'%$'));
-   await wait('window.civ2SwitchWindow?.rates?.tax==='+want,30000);
+   await wait('window.civ2SwitchWindow?.rates?.tax==='+want+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent.startsWith("Tax '+want*10+'%"))',30000);
    const r1=await evaluate('window.civ2SwitchWindow.rates');
    await closeWindow();
    await settleGameplay('window.civ2SwitchEmpire?.taxRate==='+want*10,60000);
@@ -623,7 +623,7 @@ try{
    await openChoice(/^Back to management$/);
    await openChoice(/^World reports$/);
    await openChoice(/^Demographics/i);
-   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0',30000);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole report")',30000);
    console.log('Demographics report:',JSON.stringify((await labels()).slice(0,8)));
    await closeWindow();
    await openChoice(/^Back to management$/);
