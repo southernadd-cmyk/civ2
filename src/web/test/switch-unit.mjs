@@ -1,7 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
+import {DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -69,6 +69,11 @@ assert.equal([...'ada lovelace-byron'].reduce((t,c)=>typeLetter(t,c),''),'Ada Lo
 assert.equal(typeLetter('Abc','d',3),'Abc');
 assert.equal(letterGroupLabel(LETTER_GROUPS.at(-1)),"Y Z Space Hyphen Apostrophe");
 assert.equal(LETTER_GROUPS.join('').replace(/[ '-]/g,'').length,26);
+// A number is typed with digits, a name with letters
+assert.equal(DIGIT_GROUPS.join(''),'0123456789');
+assert.equal([...'120'].reduce((t,c)=>typeLetter(t,c,5),''),'120');
+assert.equal(numberField({initial:'50'}),true);
+for(const initial of ['Caesar','','Louis 14'])assert.equal(numberField({initial}),false);
 // Dialog choices: a checkbox's state; Accept with the names typed
 assert.equal(dialogChoiceLabel({index:3,label:'Music',checked:false}),'Music: Off');
 const edits=[{initial:'Caesar'}];

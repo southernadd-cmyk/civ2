@@ -11,6 +11,14 @@ import {makeWasi, ExitStatus} from './wasi.js';
 import {makeNet} from './net.js';
 import {getSetting, setSetting} from './profile.js';
 
+// An edit field's text from the switch panel, as the game is given it: the
+// picker's letters, digits, spaces, - and ', the same bytes in the game's code
+// page. null where the player left the text the game proposed: the field
+// keeps it, whatever its letters.
+export function typedText(value, initial) {
+    return typeof value !== 'string' || value === initial ? null : value.replace(/[^A-Za-z0-9 '\-]/g, '');
+}
+
 const EV = {NONE: 0, QUIT: 1, KEYDOWN: 2, KEYUP: 3, MOTION: 4, BUTTONDOWN: 5, BUTTONUP: 6, EXPOSED: 7, COMMAND: 8,
             WHEEL: 9, RESIZE: 10, CHAR: 11};
 const ASYNC_SIZE = 1 << 20;        // the unwound stack's room
@@ -742,11 +750,11 @@ export async function runGame(opts) {
             const i=d.choices.findIndex(c=>c.index===index);if(i>=0)d.choices[i]=Object.freeze({...d.choices[i],checked:!!checked});},
         host_switch_dialog_edit: (field,label,initial,maxLength)=>{const d=switchDialogs.at(-1);
             if(d)d.edits.push(Object.freeze({field,label:cstr(label),initial:cstr(initial),maxLength:maxLength>0?maxLength:255}));},
-        // (the field's text as the panel gave it: letters, spaces, - and ', so
-        // the same bytes in the game's code page; -1: the field left as it was)
+        // (the field's text as the panel gave it; -1: the field left as it was)
         host_switch_dialog_edit_value: (field,buf,size)=>{const d=switchDialogs.at(-1),v=d?.values?.[field];
-            if(typeof v!=='string'||size<=0)return -1;
-            const bytes=new TextEncoder().encode(v.replace(/[^A-Za-z '\-]/g,'')).subarray(0,size-1);
+            const typed=typedText(v,d?.edits.find(e=>e.field===field)?.initial);
+            if(typed===null||size<=0)return -1;
+            const bytes=new TextEncoder().encode(typed).subarray(0,size-1);
             const m=new Uint8Array(memory.buffer);m.set(bytes,buf);m[buf+bytes.length]=0;return bytes.length;},
         host_switch_leader: name=>{if(switchEnabled)switchLeader=cstr(name);},
         host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},

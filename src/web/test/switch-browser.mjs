@@ -98,7 +98,7 @@ try{
  // Advance each real engine dialog through the scanner, not the host API.
  const setupRules=[
    [/OpenCiv2/i,/Start a New Game/i],
-   [/Choose Size of World/i,/^Small/i],
+   [/Choose Size of World/i,/^Custom/i],
    [/Difficulty/i,/Chieftain/i],
    [/Number of Rivals/i,/3 Civilizations/i],
    [/Barbarians/i,/Villages Only/i],
@@ -116,8 +116,11 @@ try{
    console.log('Setup dialog',dialog.title,JSON.stringify(dialog.choices));
    await shot('setup-'+step);
    // CVP3: the name picker (P5): the leader's name typed letter by letter
-   if(/Type In Your Name/i.test(dialog.title)&&dialog.edits?.length){
-     seen.add('Type In Your Name');
+   // (and the world's size typed in numbers, that of a small world)
+   if(/Type In Your Name|Custom World Size/i.test(dialog.title)&&dialog.edits?.length){
+     const size=/Size/.test(dialog.title);
+     assert.ok(!seen.has(dialog.title),dialog.title+' asked again: '+JSON.stringify(dialog.edits));
+     seen.add(dialog.title);
      const pick=async pattern=>{
        for(let attempt=0;attempt<12;attempt++){
          await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent!=="Menu…")');
@@ -129,11 +132,15 @@ try{
        throw Error('Name picker: pages exhausted for '+pattern);
      };
      await wait('window.civ2SwitchDialog?.id==='+dialog.id+' && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Change /.test(b.textContent))',30000);
-     await pick(/^Change /);
-     for(const ch of 'Ada'){await pick(/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
-     await shot('name-picker');
-     await pick(/^Done — Ada$/);
-     await pick(/^Accept: Ada$/);
+     for(const [field,text] of size?[['Width','40'],['Height','50']]:[['','Ada']]){
+       await pick(new RegExp('^Change '+field));
+       for(const ch of text){await pick(size?(ch<'5'?/^0 1 2 3 4$/:/^5 6 7 8 9$/):/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
+       await fit();await shot(size?'number-picker':'name-picker');
+       const least=await evaluate('Math.min(...[...document.querySelectorAll("#switch-choices button")].map(b=>b.getBoundingClientRect().height))');
+       assert.ok(least>=40,'Small choices in the picker: '+least);
+       await pick(new RegExp('^Done — '+text+'$'));
+     }
+     await pick(size?/^Accept: 40, 50$/:/^Accept: Ada$/);
      await wait('window.civ2SwitchDialog?.id!=='+dialog.id,120000);
      continue;
    }
@@ -166,6 +173,7 @@ try{
  assert.ok(seen.has('OpenCiv2'));
  assert.ok(seen.has('Your Tribe'));
  assert.ok(seen.has('Type In Your Name'),'The name dialog was not met');
+ assert.ok(seen.has('Choose a Custom World Size'),'The world size was not typed');
  assert.ok(seen.has('Choose Your City Style'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
  // (the name typed with the picker is the game's own)

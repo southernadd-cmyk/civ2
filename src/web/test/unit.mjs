@@ -2,7 +2,7 @@
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
 import assert from 'node:assert/strict';
-import {vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, switchDesktopFor, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
+import {typedText, vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, switchDesktopFor, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
 import {unzip, unzipBlob, zip as makeZip, crc32} from '../zip.js';
 import {savesKind, playerFiles, importPath, savesToImport} from '../saves.js';
@@ -33,6 +33,13 @@ import {hubProfile, recordName} from '../profile.js';
     assert.equal(new Set([...names({mode: 'standalone'}), ...names({mode: 'profile', id}), ...names({mode: 'profile', id: other})]).size, 9);
     assert.throws(() => recordName({mode: 'standalone'}, 'saves'));
 }
+// What the switch panel typed, as the game is given it
+assert.equal(typedText('40', '50'), '40');
+assert.equal(typedText("Ada O'Neil-2", 'Caesar'), "Ada O'Neil-2");
+assert.equal(typedText('Zo\u00eb\n', 'Caesar'), 'Zo');
+assert.equal(typedText('Zo\u00eb', 'Zo\u00eb'), null);
+assert.equal(typedText('50', '50'), null);
+assert.equal(typedText(undefined, 'Caesar'), null);
 
 // Read-only accessibility state; no engine pointers or mutable references.
 const snapshot = makeSwitchSnapshot(1, 1, 4, 0, 42, 2, 10, 12, 1, 3, -1);
