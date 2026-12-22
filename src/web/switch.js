@@ -154,6 +154,34 @@ export function targetRows(tiles,unit,map={}){
         return {y,tiles:list,label:(dy?'Row '+Math.abs(dy)+(dy<0?' north':' south'):'Your row')+' — '+list.length+(list.length>1?' tiles':' tile')+(named.length?', '+named.join(', '):'')};
     });
 }
+// The city window (Phase 5): its citizens, tiles, specialists and units in words
+export const CITY_COMMAND=5000000;
+export const CITY_MENUS=['city-detail','city-tiles','city-people','city-buildings','city-units','production','confirm-economy'];
+const specialistNames=['','Entertainer','Tax collector','Scientist'];
+export function specialistName(type){return specialistNames[type]||'Specialist';}
+export function specialistLabel(type,i,size){
+    const next=size<5?null:specialistNames[type%3+1];
+    return specialistName(type)+' '+(i+1)+(next?' — change to '+next.toLowerCase():size<5&&type!==1?' — change to entertainer':' — entertainers only below size 5');
+}
+export function cityPeople(w,size){
+    const content=Math.max(0,size-w.happy-w.unhappy-w.angry-w.specialists);
+    const parts=[w.happy+' happy',content+' content',w.unhappy+' unhappy'];
+    if(w.angry)parts.push(w.angry+' angry');
+    if(w.specialists)parts.push(w.specialists+(w.specialists>1?' specialists':' specialist'));
+    return parts.join(', ')+(w.disorder?' — civil disorder':'');
+}
+const plural=(n,word)=>n+' '+word+(n===1?'':'s');
+export function cityTileLabel(t,city,map={}){
+    if(t.index===20)return 'City centre — '+(terrainNames[t.terrain]||'Unknown')+': '+t.food+' food, '+plural(t.shields,'shield')+', '+t.trade+' trade';
+    const {dx,dy}=tileOffset(city,t,map);
+    if(t.terrain<0)return targetDirection(dx,dy)+' — unexplored';
+    return targetDirection(dx,dy)+' — '+terrainNames[t.terrain]+': '+t.food+' food, '+plural(t.shields,'shield')+', '+t.trade+' trade — '+(t.worked?'worked':t.blocked?'not available':'not worked');
+}
+const orderNames={1:'fortifying',2:'fortified',3:'sleeping',4:'building a fortress',5:'building a road',6:'irrigating',7:'mining',8:'transforming',9:'cleaning pollution',10:'building an airbase',11:'going to a tile'};
+export function cityUnitLabel(u){
+    const o=orderNames[u.orders&15]||(u.orders<0?'ready':'busy');
+    return (u.veteran?'Veteran ':'')+u.name+' — '+o+(u.health<100?', health '+u.health+'%':'');
+}
 export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
@@ -351,7 +379,8 @@ export async function installSwitch() {
     let cityViewKey='';
     function renderCityView(city,cities,production,empire){
         const current=city&&production.find(p=>p.city===city.slot&&p.item===city.building);
-        const dataKey=JSON.stringify([city,current,city?null:cities,empire?.name]);
+        const w=city&&window.civ2SwitchCityWindow?.slot===city.slot?window.civ2SwitchCityWindow:null;
+        const dataKey=JSON.stringify([city,current,city?null:cities,empire?.name,w]);
         if(dataKey===cityViewKey)return;
         cityViewKey=dataKey;
         cityView.replaceChildren();
@@ -370,7 +399,7 @@ export async function installSwitch() {
             return;
         }
         add('h2',city.name);
-        add('p','Location '+city.x+', '+city.y);
+        add('p',w?cityPeople(w,city.size):'Location '+city.x+', '+city.y);
         const grid=add('div','',cityView,'sw-city-resources');
         for(const [label,value] of cityResources(city)){const card=add('div','',grid,'sw-city-stat');add('strong',String(value),card);add('small',label,card);}
         const prod=add('div','',cityView,'sw-city-production');
@@ -584,6 +613,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     // (the map target selector: its kind, the menu to go back to, the row chosen)
     let targetKind='goto', targetReturn='orders', targetRow=null;
     function openTargets(kind,back){targetKind=kind;targetReturn=back;targetRow=null;menu='target';signature='';refresh();}
+    // (the city's tile row chosen; when the game's city window was last asked to close)
+    let cityTileRow=null, cityCloseAsked=0;
     let pendingOrder=null, page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
     // The game republishes its state thousands of times a second, so a choice
     // made after a scan delay is sent against the current state when that is
@@ -739,13 +770,60 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
                     list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}},{label:'Accessibility settings',run:()=>{settingsReturn='management';settingsPage='main';signature='';refresh();}},{label:'Tutorial and help',run:openHelp},{label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
             }
-            if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||menu==='city-detail')){
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||CITY_MENUS.slice(0,5).includes(menu))){
                 const city=cities.find(c=>c.id===selectedCity);
                 if(menu==='city-detail'&&city){
-                    list=[{label:'Read city resources',run:()=>say(citySummary(city))},...production.filter(p=>p.city===city.slot&&p.item===city.building).map(p=>({label:'Read current production',run:()=>say(p.name+', '+city.shields+' of '+p.cost+' shields, base cost')})),{label:'Change production',run:()=>{menu='production';economyPage=0;signature='';refresh();}},{label:'Back to cities',run:()=>{menu='cities';signature='';refresh();}}];
+                    const w=window.civ2SwitchCityWindow, open=w?.slot===city.slot;
+                    const go=m=>()=>{menu=m;signature='';refresh();};
+                    const act=cmd=>()=>sendCommand(s,CITY_COMMAND+cmd,city.id);
+                    const current=production.find(p=>p.city===city.slot&&p.item===city.building);
+                    list=[{label:'Read city resources',run:()=>say(citySummary(city))}];
+                    if(current)list.push({label:'Read current production',run:()=>say(current.name+', '+city.shields+' of '+current.cost+' shields, base cost')});
+                    list.push({label:'Change production',run:()=>{menu='production';economyPage=0;signature='';refresh();}});
+                    if(open){
+                        if(current)list.push({label:'Buy '+current.name,run:act(20000)});
+                        list.push({label:'Citizens — '+cityPeople(w,city.size),run:go('city-people')},
+                            {label:'Worked tiles',run:go('city-tiles')},
+                            {label:'Buildings ('+(w.buildings.length+w.wonders.length)+')',run:go('city-buildings')},
+                            {label:'Units ('+w.supported.length+' supported, '+w.present.length+' here)',run:go('city-units')},
+                            {label:'Rename city',run:act(30000)});
+                    }else list.push({label:'Opening the city…',run:()=>sendCommand(s,CITY_COMMAND+city.slot,city.id)});
+                    if(cities.length>1){
+                        const i=cities.findIndex(c=>c.id===city.id), to=c=>()=>{selectedCity=c.id;sendCommand(s,CITY_COMMAND+c.slot,c.id);signature='';refresh();};
+                        list.push({label:'Next city: '+cities[(i+1)%cities.length].name,run:to(cities[(i+1)%cities.length])},
+                            {label:'Previous city: '+cities[(i-1+cities.length)%cities.length].name,run:to(cities[(i-1+cities.length)%cities.length])});
+                    }
+                    list.push({label:'Back to cities',fixed:true,run:()=>{if(open)sendCommand(s,CITY_COMMAND+10000);menu='cities';signature='';refresh();}});
+                }else if(CITY_MENUS.slice(1,5).includes(menu)&&city&&window.civ2SwitchCityWindow?.slot===city.slot){
+                    const w=window.civ2SwitchCityWindow, map=window.civ2SwitchMap||{};
+                    const act=cmd=>()=>sendCommand(s,CITY_COMMAND+cmd,city.id);
+                    if(menu==='city-people'){
+                        list=[{label:'Read citizens',run:()=>say(city.name+': '+cityPeople(w,city.size))},
+                            ...w.specialistTypes.map((t,i)=>({label:specialistLabel(t,i,city.size),run:act(60000+i)}))];
+                        if(!w.specialistTypes.length)list.push({label:'No specialists — free a worked tile to make one',run:()=>{menu='city-tiles';signature='';refresh();}});
+                    }else if(menu==='city-tiles'){
+                        // P3 over the city radius: rows first when there are more than 8
+                        const tiles=w.tiles.filter(t=>t.terrain>=0&&(t.worked||!t.blocked||t.index===20));
+                        const tile=t=>({label:cityTileLabel(t,city,map),run:t.index===20?()=>say(cityTileLabel(t,city,map)):act(50000+t.index)});
+                        const rows=targetRows(tiles,city,map), row=rows.find(r=>r.y===cityTileRow);
+                        if(row)list=row.tiles.map(tile).concat({label:'Back to rows',fixed:true,run:()=>{cityTileRow=null;signature='';refresh();}});
+                        else list=[{label:'Read worked tiles',run:()=>say(tiles.filter(t=>t.worked).map(t=>cityTileLabel(t,city,map)).join('. '))},
+                            ...rows.map(r=>({label:r.label,run:()=>{cityTileRow=r.y;signature='';refresh();}})),
+                            {label:'Let the governor arrange the workers',run:act(50020)}];
+                    }else if(menu==='city-buildings'){
+                        list=w.buildings.map(b=>({label:w.sold?b.name+' — one building sold this turn':b.id===1?b.name+' — cannot be sold':'Sell '+b.name+' for '+b.value+' gold',run:w.sold||b.id===1?()=>say(b.name):act(40000+b.id)}));
+                        list.push(...w.wonders.map(b=>({label:b.name+' — wonder',run:()=>say(b.name+', a wonder of the world')})));
+                        if(!list.length)list=[{label:'No buildings yet',run:()=>say(city.name+' has no buildings yet')}];
+                    }else{
+                        list=[...w.supported.map(u=>({label:'Supported: '+cityUnitLabel(u),run:()=>say(cityUnitLabel(u))})),
+                            ...w.present.filter(u=>!w.supported.some(v=>v.id===u.id)).map(u=>({label:'In the city: '+cityUnitLabel(u),run:()=>say(cityUnitLabel(u))}))];
+                        if(!list.length)list=[{label:'No units',run:()=>say(city.name+' supports no units and has none inside')}];
+                    }
+                    list.push({label:'Back to '+city.name,fixed:true,run:()=>{menu='city-detail';cityTileRow=null;signature='';refresh();}});
+                }else if(CITY_MENUS.slice(1,5).includes(menu)){menu='city-detail';signature='';refresh();return;
                 }else{
                     menu='cities';
-                    list=cities.map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';signature='';refresh();}}));
+                    list=cities.map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';sendCommand(s,CITY_COMMAND+c.slot,c.id);signature='';refresh();}}));
                     list.push({label:'Back to orders',fixed:true,run:()=>{menu=cityReturn;signature='';refresh();}});
                 }
             }
@@ -786,7 +864,13 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         else if(!d)list.push({label:'Menu…',fixed:true,run:()=>{globalMenu='menu';signature='';refresh();}});
         // The game's answer to the last order (moves are seen on the map)
         const result=window.civ2SwitchResult;
-        if(result&&result.serial!==lastResult){lastResult=result.serial;if(!result.done||result.command>8)announcement=resultLabel(result);}
+        // (opening and closing the city window need no word: its screen shows)
+        if(result&&result.serial!==lastResult){lastResult=result.serial;if(!result.done||(result.command>8&&!(result.command>=CITY_COMMAND&&result.command<CITY_COMMAND+20000)))announcement=resultLabel(result);}
+        // The game's city window stays open only while the panel shows its city
+        const cw=window.civ2SwitchCityWindow, now=Date.now();
+        if(cw?.slot>=0&&!d&&!nativeDialog&&!CITY_MENUS.includes(menu)&&now-cityCloseAsked>3000&&['unit-input','player-input'].includes(window.civ2SwitchState?.phase)){
+            cityCloseAsked=now;window.civ2SwitchCommand?.(window.civ2SwitchState.generation,CITY_COMMAND+10000);
+        }
         // Keep every choice reachable without squeezing a long menu onto the screen.
         const contextKey=key+':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
         if(contextKey!==displayKey){displayKey=contextKey;displayPage=0;}
@@ -799,7 +883,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         if(pages>1)list.push({label:'Next page ('+(displayPage+1)+' of '+pages+')',run:()=>{displayPage=(displayPage+1)%pages;signature='';refresh();}});
         list.push(...paged.fixed);
         const state=window.civ2SwitchState, empire=window.civ2SwitchEmpire;
-        const cityActive=!d&&!nativeDialog&&!launch&&['unit-input','player-input'].includes(state?.phase)&&(['cities','city-detail','production'].includes(menu)||(menu==='confirm-economy'&&pendingEconomy?.back==='production'));
+        const cityActive=!d&&!nativeDialog&&!launch&&['unit-input','player-input'].includes(state?.phase)&&(['cities',...CITY_MENUS.slice(0,6)].includes(menu)||(menu==='confirm-economy'&&pendingEconomy?.back==='production'));
         document.documentElement.classList.toggle('sw-city-active',cityActive);
         if(cityActive){
             const cities=window.civ2SwitchCities||[], production=window.civ2SwitchProduction||[];
@@ -831,7 +915,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitMoves.textContent='Movement '+health.moves;
             unitFill.style.width=unitCondition(health)+'%';
         }
-        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
+        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?dialogHeading(nativeDialog):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');

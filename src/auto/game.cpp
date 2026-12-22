@@ -118,9 +118,14 @@ static void switch_empire() {
 }
 static void switch_cities() {
   int owner=*(i8 *)&human_civ;
+  // (city_shields_after_change counts from the city whose build state was
+  // saved last, as the city window saves it on opening: each city's own
+  // here, and the open window's put back after)
+  const int saved_box=city_calc.saved_shield_box, saved_category=city_calc.saved_build_category;
   for (int i=0; i<game.num_cities && i<255; ++i) {
     const City &c=cities[i];
     if (!c.id || c.owner!=owner) continue;
+    city_save_build_state(i);
     host_switch_city(i,c.id,c.name,c.x,c.y,c.size,c.food_box,c.shield_box,
                      c.trade,c.science,c.tax,c.building);
     char name[1024];
@@ -131,6 +136,8 @@ static void switch_cities() {
       host_switch_production(i,item,name,(item<0?improvements[-item].cost:unit_types[item].cost)*10,city_shields_after_change(i,item));
     }
   }
+  city_calc.saved_shield_box=saved_box;
+  city_calc.saved_build_category=saved_category;
 }
 extern "C" __attribute__((import_module("host"), import_name("host_switch_health")))
 void host_switch_health(const char *name,int hp,int max_hp,int moves);
@@ -332,6 +339,142 @@ static bool switch_target_run(int slot, int cmd) {
   unit_paradrop(slot, x, y);
   return true;
 }
+// The city window (Phase 5): the game's own window, opened for one of the
+// player's cities and driven through its own handlers (buy, rename, sell,
+// worked tiles, specialists); the panel draws its own view over it. While
+// it is open: its city's tiles, specialists, buildings and units, published
+// when they change.
+extern "C" __attribute__((import_module("host"), import_name("host_switch_city_window")))
+void host_switch_city_window(int slot, int happy, int unhappy, int angry, int specialists,
+                             int food_surplus, int shields, int waste, int support, int sold, int disorder);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_city_tile")))
+void host_switch_city_tile(int index, int x, int y, int terrain, int worked, int blocked, int food, int shields, int trade);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_city_item")))
+void host_switch_city_item(int kind, int id, const char *name, int a, int b, int c);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_city_window_end")))
+void host_switch_city_window_end(void);
+enum { SWITCH_CITY = 5000000, SWITCH_CITY_END = 5100000 };
+static int switch_city_open(void) {
+  CityWindow *cw = (CityWindow *)((i8 *)&city_wnd.window);
+  int slot = cw->city_index;
+  if (cw->is_closed || slot < 0 || slot >= game.num_cities || slot >= 256 || !cities[slot].id ||
+      cities[slot].owner != *(i8 *)&human_civ) return -1;
+  return slot;
+}
+static void switch_city_window_publish(void) {
+  static u32 published = 1;
+  int slot = switch_city_open(), owner = *(i8 *)&human_civ;
+  u32 hash = 2166136261u;
+  auto mix = [&](const void *p, int n) { for (int i = 0; i < n; ++i) hash = (hash ^ ((const u8 *)p)[i]) * 16777619u; };
+  mix(&slot, sizeof slot);
+  if (slot >= 0) {
+    const City &c = cities[slot];
+    mix(&c, sizeof c);
+    mix(&civs[owner].gold, sizeof civs[owner].gold);
+    for (int i = 0; i < game.num_units && i < 2048; ++i) {
+      const Unit &u = units[i];
+      if (!u.id || (u.home_city != slot && (u.x != c.x || u.y != c.y))) continue;
+      mix(&u, sizeof u);
+    }
+  }
+  if (hash == published) return;
+  published = hash;
+  if (slot < 0) { host_switch_city_window(-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); host_switch_city_window_end(); return; }
+  const City &c = cities[slot];
+  city_recalc(slot, 0);
+  host_switch_city_window(slot, c.happy, c.unhappy, city_calc.angry_count, city_calc.specialist_count,
+                          city_calc.food_surplus, city_calc.total_shields, city_calc.shield_waste, city_calc.shield_support,
+                          (c.flags & CITYF_IMPROVEMENT_SOLD) != 0, (c.flags & CITYF_DISORDER) != 0);
+  // (the 21 tiles of the city radius; 20 is the city's own)
+  for (int i = 0; i < 21; ++i) {
+    int x = map_wrap_x(c.x + dir_dy_table_block.city_tile_dx_table[i]), y = c.y + dir_dy_table_block.city_tile_dy_table[i];
+    if (!map_in_bounds(x, y)) continue;
+    const Tile *tile = tile_at(x, y);
+    if (!(tile->visible & (1u << (unsigned)owner))) { host_switch_city_tile(i, x, y, -1, 0, 1, 0, 0, 0); continue; }
+    city_calc_tile_yields(slot, i, 0);
+    host_switch_city_tile(i, x, y, tile->terrain & 15, i == 20 || city_tile_worked(slot, i) != 0,
+                          i != 20 && city_calc.tile_flags[i] != 0, city_calc.tile_food, city_calc.tile_shields, city_calc.tile_trade);
+  }
+  // kind 0: a specialist (its type: 1 entertainer, 2 tax collector, 3 scientist)
+  for (int i = 0; i < city_calc.specialist_count && i < 16; ++i)
+    host_switch_city_item(0, i, "", (int)city_specialist_type(slot, i), 0, 0);
+  // kind 1: a building (sellable, its upkeep... the panel reads the cost); kind 2: a wonder
+  char name[256];
+  for (int imp = 1; imp < IMP_COUNT; ++imp) {
+    if (imp < IMP_FIRST_WONDER ? !city_has_improvement(slot, imp) : wonder_get_city(imp - IMP_FIRST_WONDER) != slot) continue;
+    name[0] = 0;
+    str_append_string_id(name, improvements[imp].name);
+    host_switch_city_item(imp < IMP_FIRST_WONDER ? 1 : 2, imp, name, improvements[imp].cost * cosmic.shield_box_rows, 0, 0);
+  }
+  // kind 3: a unit this city supports; kind 4: a unit in the city (a: orders, b: veteran, c: health percent)
+  for (int pass = 3; pass <= 4; ++pass)
+    for (int i = 0; i < game.num_units && i < 2048; ++i) {
+      const Unit &u = units[i];
+      if (!u.id || u.type >= UNIT_TYPE_COUNT || (pass == 3 ? u.home_city != slot : (u.x != c.x || u.y != c.y))) continue;
+      name[0] = 0;
+      str_append_string_id(name, unit_types[u.type].name);
+      int max_hp = unit_max_hp(i);
+      host_switch_city_item(pass, u.id, name, u.orders, (u.flags & UNITF_VETERAN) != 0,
+                            max_hp > 0 ? unit_hp_remaining(i) * 100 / max_hp : 100);
+    }
+  host_switch_city_window_end();
+}
+// action*10000 + arg: 0 open city arg, 1 close, 2 buy, 3 rename, 4 sell
+// building arg, 5 work or free tile arg (20: let the governor choose),
+// 6 change specialist arg
+static bool switch_city_run(int cmd) {
+  int action = (cmd - SWITCH_CITY) / 10000, arg = (cmd - SWITCH_CITY) % 10000;
+  CityWindow *cw = (CityWindow *)((i8 *)&city_wnd.window);
+  if (city_turn.processing) { switch_reason = SWITCH_NOT_HERE; return false; }
+  if (action == 0) {
+    if (arg >= game.num_cities || !cities[arg].id || cities[arg].owner != *(i8 *)&human_civ) { switch_reason = SWITCH_NOT_HERE; return false; }
+    switch_state(0);
+    cw->open(arg);
+    return true;
+  }
+  int slot = switch_city_open();
+  if (slot < 0) { switch_reason = SWITCH_NOT_HERE; return false; }
+  switch (action) {
+  case 1: switch_state(0); city_window_exit_clicked(0); return true;
+  case 2: switch_state(0); city_button_buy(0); return true;
+  case 3: switch_state(0); city_button_rename(0); return true;
+  case 4: {
+    if (arg < 1 || arg >= IMP_FIRST_WONDER || !city_has_improvement(slot, arg)) break;
+    // (the window's list row of that building: the handler counts the same way)
+    int row = 0;
+    for (int imp = 1; imp < arg; ++imp) if (city_has_improvement(slot, imp)) ++row;
+    switch_state(0);
+    city_window_sell_improvement(row - (i16)city_wnd.improvement_list_top);
+    return true;
+  }
+  case 5: {
+    if (arg > 20) break;
+    city_recalc(slot, 0);
+    if (arg == 20) { switch_state(0); cities[slot].worked_tiles = 0; cw->recalc_redraw(0); return true; }
+    // (as the window's click on a tile; a free citizen is needed to work one)
+    if (city_tile_worked(slot, arg)) {
+      switch_state(0);
+      city_set_tile_worked(slot, arg, 0);
+      city_adjust_specialists(slot, 1);
+    } else {
+      if (city_calc.tile_flags[arg] || !city_calc.specialist_count) break;
+      switch_state(0);
+      city_set_tile_worked(slot, arg, 1);
+      city_adjust_specialists(slot, -1);
+    }
+    cw->recalc_redraw(0);
+    return true;
+  }
+  case 6:
+    city_recalc(slot, 0);
+    if (arg >= city_calc.specialist_count) break;
+    switch_state(0);
+    city_window_cycle_specialist(cities[slot].size - city_calc.specialist_count + arg);
+    return true;
+  }
+  switch_reason = SWITCH_NOT_HERE;
+  return false;
+}
 static bool switch_command_run(int phase);
 static bool switch_command(int phase) {
   switch_taken = 0; switch_reason = SWITCH_REFUSED;
@@ -349,6 +492,7 @@ static bool switch_command_run(int phase) {
     int cmd = switch_taken = host_switch_command(phase,game.turn,-1,0,-1,-1);
     if (moving_units_mode != 0) return false;
     if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
+    if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
     if(cmd==14 || cmd==15) return switch_save(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
@@ -368,6 +512,7 @@ static bool switch_command_run(int phase) {
   int cmd = switch_taken = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
   if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
   if (cmd >= SWITCH_GOTO && cmd < SWITCH_TARGET_END) return switch_target_run(slot, cmd);
+  if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
   if (cmd >= 16 && cmd <= 23) {
     // Map browsing changes only the native map viewport. It never issues a unit order.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
@@ -452,6 +597,7 @@ static void switch_state(int phase) {
     switch_empire();
     switch_menu_publish();
     switch_targets_publish(slot);
+    switch_city_window_publish();
     // Describe the unit's neighborhood (movement and the terrain grid need it)
     // and, while browsing elsewhere, the focused neighborhood too. Knowledge
     // remains fog-limited; a tile in both is published twice with equal data.
@@ -475,7 +621,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); }
+    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); switch_city_window_publish(); }
   }
 }
 #else

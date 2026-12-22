@@ -332,7 +332,9 @@ try{
    const s0=await state(), map=await evaluate('window.civ2SwitchMap');
    const near=await evaluate('window.civ2SwitchTargets.tiles');
    const legal=legalTargets('goto',{...(await evaluate('window.civ2SwitchTargets')),tiles:near},s0.unit,map);
-   const target=legal.find(t=>{const o=tileOffset(s0.unit,t,map);return (Math.abs(o.dx)+Math.abs(o.dy))/2===1;});
+   // (one move away; open ground first, which a settler crosses in one turn)
+   const oneMove=legal.filter(t=>{const o=tileOffset(s0.unit,t,map);return (Math.abs(o.dx)+Math.abs(o.dy))/2===1;});
+   const target=oneMove.find(t=>[0,1,2,6].includes(t.terrain))||oneMove[0];
    assert.ok(target,'No land tile one move away in view');
    const {dx,dy}=tileOffset(s0.unit,target,map);
    await chooseAcrossPages(/^Move or attack$/);
@@ -347,7 +349,9 @@ try{
    const command=2000000+target.y*4096+target.x;
    await wait('window.civ2SwitchResult?.command==='+command,30000);
    assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Go to a tile was refused');
-   await settleGameplay('('+unitReady+') && window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y,180000);
+   // (still active there, or the game moved on with the settler on that tile)
+   await settleGameplay('('+unitReady+') && ((window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y+')'+
+     ' || (window.civ2SwitchState.unit.id!=='+s0.unit.id+' && window.civ2SwitchTargets.tiles.some(t=>t.x==='+target.x+' && t.y==='+target.y+' && t.unitOwner==='+s0.unit.owner+')))',180000);
    await fit();await shot('goto-tile');
    console.log('Go to a tile:',s0.unit.x+','+s0.unit.y,'→',target.x+','+target.y,'('+targetDirection(dx,dy)+', '+legal.length+' legal targets)');
  }
@@ -503,9 +507,74 @@ try{
  await openChoice({test:l=>l==='Confirm '+buildLabel});
  await settleGameplay('window.civ2SwitchCities?.some(c=>c.id==='+city.id+' && c.building==='+build.item+')');
  console.log('Verified production change:',build);
- // Back from production to city council, city list, management.
  await openChoice(/^Back$/);
+ // CVP5: the game's own city window, driven from the panel
+ {
+   const cw=async()=>evaluate('window.civ2SwitchCityWindow');
+   await wait('window.civ2SwitchCityWindow?.slot==='+city.slot,30000);
+   let w=await cw();
+   console.log('City window:',JSON.stringify({specialists:w.specialists,tiles:w.tiles.length,worked:w.tiles.filter(t=>t.worked).map(t=>t.index),supported:w.supported.map(u=>u.name),present:w.present.map(u=>u.name)}));
+   assert.equal(w.tiles.length>=9,true,'City tiles not published');
+   // Worked tiles: free the worked tile (its citizen becomes a specialist), then work it again
+   const worked=w.tiles.find(t=>t.worked&&t.index!==20);
+   assert.ok(worked,'No worked tile');
+   const map=await evaluate('window.civ2SwitchMap');
+   const {dy}=tileOffset(city,worked,map);
+   const rowLabel=new RegExp('^'+(dy?'Row '+Math.abs(dy)+(dy<0?' north':' south'):'Your row')+' — ');
+   await openChoice(/^Worked tiles$/);
+   await openChoice(rowLabel);
+   await openChoice({test:l=>/ — worked$/.test(l)});
+   await settleGameplay('window.civ2SwitchCityWindow?.specialists===1',60000);
+   w=await cw();
+   assert.equal(w.tiles.find(t=>t.index===worked.index).worked,false,'Tile still worked');
+   await fit();await shot('city-tiles');
+   await openChoice(/^Back to rows$/);
+   await openChoice(rowLabel);
+   await openChoice({test:l=>/ — not worked$/.test(l)&&l.startsWith(targetDirection(tileOffset(city,worked,map).dx,dy)+' ')});
+   await settleGameplay('window.civ2SwitchCityWindow?.specialists===0',60000);
+   console.log('Worked tile freed and worked again:',worked.index,'('+targetDirection(tileOffset(city,worked,map).dx,dy)+')');
+   const backToCity={test:l=>l==='Back to '+city.name};
+   await openChoice(backToCity);
+   // Citizens and units read
+   await openChoice(/^Citizens — /);
+   await openChoice(/^Read citizens$/);
+   await openChoice(backToCity);
+   await openChoice(/^Units \(/);
+   console.log('City units:',JSON.stringify((await labels()).filter(l=>/^(Supported|In the city): /.test(l))));
+   await openChoice(backToCity);
+   // Buy: the game's own price dialog, answered without buying
+   await openChoice(/^Buy /);
+   await wait('window.civ2SwitchDialog',30000);
+   const buy=await evaluate('window.civ2SwitchDialog');
+   console.log('Buy dialog:',buy.title,JSON.stringify(buy.text||'').slice(0,200),JSON.stringify(buy.choices));
+   // (the treasury as the game's own price dialog states it)
+   const treasury=Number((JSON.stringify(buy.text||'').match(/Treasury: (\d+)/)||[])[1]);
+   const offered=(await labels()).filter(l=>l!=='Menu…'&&!/^Next page/.test(l)&&!/^Read /.test(l));
+   const no=offered.find(l=>/^(No|Cancel|OK|Continue)\b/i.test(l)||/\b(not|never)\b/i.test(l))||(offered.length===1?offered[0]:null);
+   assert.ok(no,'No way to decline the purchase: '+JSON.stringify(offered));
+   await openChoice(new RegExp('^'+no.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'));
+   await wait('!window.civ2SwitchDialog',30000);
+   if(Number.isFinite(treasury)){
+     await settleGameplay('window.civ2SwitchEmpire?.gold==='+treasury,30000);
+     console.log('Purchase declined; treasury still',treasury);
+   }
+   // Rename through the name picker
+   await openChoice(/^Rename city$/);
+   await wait('window.civ2SwitchDialog?.edits?.length',30000);
+   const pick=async pattern=>openChoice(pattern);
+   await pick(/^Change /);
+   for(const ch of 'Ada'){await pick(/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
+   await pick(/^Done — Ada$/);
+   await pick(/^Accept: Ada$/);
+   await settleGameplay('window.civ2SwitchCities?.some(c=>c.id==='+city.id+' && c.name==="Ada")',60000);
+   console.log('City renamed by switch:',city.name,'→ Ada');
+   city.name='Ada';
+   await wait('window.civ2SwitchCityWindow?.slot==='+city.slot,30000);
+ }
+ // Back from city council, city list, management; the city window closes.
  await openChoice(/^Back to cities$/);
+ await wait('window.civ2SwitchCityWindow?.slot===-1',30000);
+ console.log('City window closed');
  await openChoice(/^Back to orders$/);
  await openChoice(/^Research$/);
  await wait('document.documentElement.classList.contains("sw-research-active")');
