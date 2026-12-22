@@ -167,12 +167,77 @@ static bool switch_economy(int cmd) {
   }
   return false;
 }
+enum { SWITCH_REFUSED = 0, SWITCH_NO_MOVES = 1, SWITCH_NOT_HERE = 2 };
+static int switch_taken = 0, switch_reason = SWITCH_REFUSED;
+// The menu mirror: the game's menu bar as it stands (each item's label,
+// command and state), for the panel to offer the items it can see through
+extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_begin")))
+void host_switch_menu_begin(void);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_item")))
+void host_switch_menu_item(int menu, int cmd, const char *text, int flags);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_end")))
+void host_switch_menu_end(void);
+// The items the panel offers: those that act at once or open a dialog the
+// panel mirrors.  The rest wait for their own phase: Go To and paradrop
+// (map targets), the Kingdom, Advisors and World windows, Game options
+// (checkbox dialogs), Build City (its name field), the cheat menu and the
+// editors.
+static bool switch_menu_offered(int cmd) {
+  switch (cmd) {
+  case CMD_BUILD_ROAD: case CMD_BUILD_IRRIGATION: case CMD_BUILD_MINES: case CMD_TRANSFORM:
+  case CMD_BUILD_AIRBASE: case CMD_BUILD_FORTRESS: case CMD_AUTOMATE: case CMD_CLEAN_POLLUTION:
+  case CMD_PILLAGE: case CMD_UNLOAD: case CMD_HOME_CITY: case CMD_FORTIFY: case CMD_SLEEP:
+  case CMD_DISBAND: case CMD_WAIT: case CMD_SKIP_TURN: case CMD_END_TURN:
+  case CMD_ZOOM_IN: case CMD_ZOOM_OUT: case CMD_MAX_ZOOM_IN: case CMD_STANDARD_ZOOM:
+  case CMD_MEDIUM_ZOOM_OUT: case CMD_MAX_ZOOM_OUT: case CMD_MAP_GRID: case CMD_SHOW_HIDDEN_TERRAIN:
+  case CMD_CENTER_VIEW:
+    return true;
+  default:
+    return false;
+  }
+}
+// An offered item that is shown and enabled (flags: 1 disabled, 2 hidden, 4 checked)
+static MenuNode *switch_menu_item(int cmd) {
+  if (!switch_menu_offered(cmd)) return 0;
+  MenuNode *item = ((GameMenu *)((i8 *)&main_menu_block.main_menu))->find_item(cmd);
+  return item && item->text && !(item->flags & 3) ? item : 0;
+}
+// Published when it changes: the game updates its menus' states itself
+// (menu_update_states, as a unit becomes active); this only reads them
+static void switch_menu_publish(void) {
+  static u32 published = 0;
+  u32 hash = 2166136261u;
+  GameMenu *bar = (GameMenu *)((i8 *)&main_menu_block.main_menu);
+  for (int pass = 0; pass < 2; ++pass) {
+    if (pass) host_switch_menu_begin();
+    for (MenuNode *menu = bar->menus; menu; menu = menu->next)
+      for (MenuNode *item = menu->link; item; item = item->next) {
+        if (!item->id || !item->text || (item->flags & 2) || !switch_menu_offered(item->id)) continue;
+        if (pass) { host_switch_menu_item(menu->id, item->id, item->text, (int)item->flags); continue; }
+        hash = (hash ^ (u32)item->id) * 16777619u;
+        hash = (hash ^ (item->flags & 5)) * 16777619u;
+        for (const char *c = item->text; *c; ++c) hash = (hash ^ (u8)*c) * 16777619u;
+      }
+    if (!pass) { if (hash == published) return; published = hash; }
+  }
+  host_switch_menu_end();
+}
+// Runs an item as the menu bar would; Orders only for the active unit
+static bool switch_menu_run(int phase, int cmd) {
+  if (!switch_menu_item(cmd) || (cmd >> 8 == 4 && phase != 1)) { switch_reason = SWITCH_NOT_HERE; return false; }
+  if (cmd >> 8 == 4 && cmd != CMD_END_TURN && cmd != CMD_DISBAND && cmd != CMD_WAIT &&
+      unit_moves_left(game.active_unit) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
+  switch_state(0);
+  menu_command(cmd >> 8, cmd);
+  // End turn now: every unit's moves used up (cmd_end_player_turn), then
+  // the human turn ended as well as the input wait (as command 12 does)
+  if (cmd == CMD_END_TURN) { player_turn_active = 0; blink.unit_active = 0; }
+  return true;
+}
 extern "C" __attribute__((import_module("host"), import_name("host_switch_moved")))
 void host_switch_moved(int id,int x,int y);
 // The command this poll took from the panel (0: none) and why it was not
 // carried out (switch_command's result tells the panel either way)
-enum { SWITCH_REFUSED = 0, SWITCH_NO_MOVES = 1, SWITCH_NOT_HERE = 2 };
-static int switch_taken = 0, switch_reason = SWITCH_REFUSED;
 static bool switch_command_run(int phase);
 static bool switch_command(int phase) {
   switch_taken = 0; switch_reason = SWITCH_REFUSED;
@@ -189,6 +254,7 @@ static bool switch_command_run(int phase) {
   if (phase == 2) {
     int cmd = switch_taken = host_switch_command(phase,game.turn,-1,0,-1,-1);
     if (moving_units_mode != 0) return false;
+    if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
     if(cmd==14 || cmd==15) return switch_save(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
@@ -206,6 +272,7 @@ static bool switch_command_run(int phase) {
       (units[slot].flags & UNITF_AUTOMATED)) return false;
   const Unit &u = units[slot];
   int cmd = switch_taken = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
+  if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
   if (cmd >= 16 && cmd <= 23) {
     // Map browsing changes only the native map viewport. It never issues a unit order.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
@@ -288,6 +355,7 @@ static void switch_state(int phase) {
     switch_cities();
     switch_research_options();
     switch_empire();
+    switch_menu_publish();
     // Describe the unit's neighborhood (movement and the terrain grid need it)
     // and, while browsing elsewhere, the focused neighborhood too. Knowledge
     // remains fog-limited; a tile in both is published twice with equal data.
@@ -311,7 +379,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); }
+    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); }
   }
 }
 #else

@@ -292,7 +292,7 @@ try{
  async function openUnitOrders(){
    for(let i=0;i<5;i++){
      if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
-     try{await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Wait for later")',3000);return;}catch{}
+     try{await wait('document.querySelector("#sw-heading")?.textContent==="Unit orders" && window.civ2SwitchMenu?.some(i=>i.menu===4&&i.enabled)',3000);return;}catch{}
    }
    throw Error('Unit orders did not open: '+JSON.stringify(await labels()));
  }
@@ -307,7 +307,7 @@ try{
      await chooseAcrossPages(/^End turn$/);
    }else{
      await openUnitOrders();
-     await chooseAcrossPages(/^Skip unit turn$/);
+     await chooseAcrossPages(/^Skip Turn$/);
    }
    await settleGameplay('["unit-input","player-input"].includes(window.civ2SwitchState?.phase) && !window.civ2SwitchDialog',120000);
  }
@@ -393,10 +393,11 @@ try{
  await openChoice(/^Back$/);
  await openChoice(/^Back to command council$/);
  await settleGameplay(ready);
- // Finish remaining units through their regular skip order, then end turn.
- // Some native configurations automatically advance after the last unit.
+ // CVP2: the menu mirror. Unit orders are the game's own Orders menu, as
+ // it stands for this unit; View's zoom runs through the game's menu command;
+ // End turn now ends the turn with units still to move (D8).
  const turnBefore=(await state()).turn;
- let advanced=false;
+ let advanced=false, zoomed=false;
  for(let i=0;i<40;i++){
    await settleGameplay(ready,120000);
    const now=await state();
@@ -406,9 +407,36 @@ try{
      await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+turnBefore,120000);
      advanced=true;break;
    }
-   await openChoice(/^Unit orders$/);
-   await openChoice(/^Skip unit turn$/);
-   await sleep(250);
+   if(!zoomed){
+     zoomed=true;
+     await openUnitOrders();
+     const orders=await labels();
+     const menu=await evaluate('window.civ2SwitchMenu.filter(i=>i.menu===4&&i.enabled&&i.command!==0x490).map(i=>i.label)');
+     assert.ok(orders.some(l=>menu.includes(l)),'Unit orders are not the game\'s Orders menu: '+JSON.stringify({orders,menu}));
+     await fit();await shot('unit-orders-mirror');
+     console.log('Unit orders from the game\'s menu:',menu);
+     await openChoice(/^Back to command council$/);
+     await openChoice(/^Explore map — browse only$/);
+     await openChoice(/^Zoom and map view$/);
+     const resultBefore=await evaluate('window.civ2SwitchResult?.serial||0');
+     await openChoice(/^Zoom Out$/);
+     await wait('window.civ2SwitchResult?.serial>'+resultBefore+' && window.civ2SwitchResult.command===100000+0x311',30000);
+     assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Zoom Out was refused');
+     await settleGameplay(ready,60000);
+     await shot('zoomed-out');
+     await openChoice(/^Zoom In$/);
+     await settleGameplay(ready,60000);
+     await openChoice(/^Back to exploring$/);
+     await openChoice(/^Back to command council$/);
+     continue;
+   }
+   // End turn now, confirmed (P2), with this unit's moves still unused
+   await openChoice(/^End turn now$/);
+   await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>/^End turn now — /.test(b.textContent))');
+   await shot('end-turn-confirm');
+   await openChoice(/^End turn now — /);
+   await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+turnBefore,180000);
+   advanced=true;break;
  }
  assert.ok(advanced,'Human turn did not advance');
  assert.ok((await state()).turn>turnBefore);
@@ -457,7 +485,7 @@ try{
      break;
    }
    await openChoice(/^Unit orders$/);
-   await openChoice(/^Skip unit turn$/);
+   await openChoice(/^Skip Turn$/);
    await sleep(250);
  }
  assert.ok((await state()).turn>savedTurn,'Game must change after saving');
