@@ -1617,13 +1617,13 @@ static void at_current_position(DC *dc, int *x, int *y, int w)
 }
 
 /* The switch edition's window mirror reads a report's text as it is drawn */
-void (*plat_draw_text_hook)(const char *text, int len, int x, int y) = NULL;
+void (*plat_draw_text_hook)(HDC dc, const char *text, int len, int x, int y) = NULL;
 
 int WINAPI DrawTextA(HDC h, LPCSTR str, int len, LPRECT rect, UINT fmt)
 { API_TRACE();
     DC *dc = dc_get(h);
     if (plat_draw_text_hook && str && rect)
-        plat_draw_text_hook(str, len < 0 ? (int)strlen(str) : len, (int)rect->left, (int)rect->top);
+        plat_draw_text_hook(h, str, len < 0 ? (int)strlen(str) : len, (int)rect->left, (int)rect->top);
     FontFace *f = dc ? dc_face(dc) : NULL;
     int lh, y, maxw = 0, width;
     const char *p, *end;

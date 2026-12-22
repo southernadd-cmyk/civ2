@@ -3954,7 +3954,10 @@ extern "C" __attribute__((import_module("host"),import_name("host_switch_window_
 void host_switch_window_end();
 extern "C" __attribute__((import_module("host"),import_name("host_switch_window_poll")))
 int host_switch_window_poll();
-extern "C" void (*plat_draw_text_hook)(const char *text,int len,int x,int y);
+extern "C" void (*plat_draw_text_hook)(HDC dc,const char *text,int len,int x,int y);
+// (the surface being read: a picture still loading lets other windows paint
+// in the middle of its drawing, and their text is not the page's)
+static HDC switch_text_dc=0;
 enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3, SWITCH_WINDOW_PEDIA=4 };
 // The Civilopedia: its list (each entry a choice, 200000 + its place), an
 // entry's page (its text as drawn, the page drawn again as the game draws
@@ -3963,7 +3966,7 @@ enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3, SWIT
 static ModalMenuWindow *switch_pedia_window(void) {
   return (ModalMenuWindow *)&pedia_wnd.window.window;
 }
-static void switch_window_text(const char *text,int len,int x,int y);
+static void switch_window_text(HDC dc,const char *text,int len,int x,int y);
 static void switch_pedia_publish(void) {
   PediaWindow *pw=(PediaWindow *)((i8 *)&pedia_wnd.window);
   int cat=pedia_wnd.category,mode=pedia_wnd.page_mode;
@@ -3974,6 +3977,7 @@ static void switch_pedia_publish(void) {
     for(int i=0;list && i<pedia_wnd.list_count && i<400;++i)
       host_switch_window_button(200000+i,9,(const char *)pedia_lookup_text(list,i),1,0,0,0);
   } else if(mode==1) {
+    switch_text_dc=pw->dib ? pw->dib->hdc : 0;
     plat_draw_text_hook=switch_window_text;
     pw->clear_links();
     pw->draw_frame();
@@ -4077,8 +4081,9 @@ static void switch_throne_publish(ThroneRoomWindow *t) {
     }
   }
 }
-static void switch_window_text(const char *text,int len,int x,int y) {
+static void switch_window_text(HDC dc,const char *text,int len,int x,int y) {
   char buf[256];
+  if(dc!=switch_text_dc)return;
   while(len>0 && (u8)text[len-1]<=' ')--len;
   if(len<=0)return;
   if(len>(int)sizeof buf-1)len=(int)sizeof buf-1;
@@ -4157,6 +4162,7 @@ void switch_poll_window(ModalMenuWindow *window) {
     } else if(kind==SWITCH_WINDOW_REPORT) {
       SurfaceWindow *sw=(SurfaceWindow *)((i8 *)&advisor_state.window);
       if(sw->on_paint) {
+        switch_text_dc=sw->dib ? sw->dib->hdc : 0;
         plat_draw_text_hook=switch_window_text;
         sw->on_paint();
         plat_draw_text_hook=0;

@@ -702,6 +702,8 @@ try{
    await wait(pediaAt(1)+' && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
    const page=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" | ")');
    console.log('Civilopedia entry:',page.slice(0,300));
+   // (only the page's own text: no other window's, painted meanwhile)
+   assert.doesNotMatch(page,/End of Turn|Press ENTER/i);
    assert.ok(page.includes(entry),'Entry page does not name '+entry);
    await fit();await shot('civilopedia-entry');
    await openChoice(/^Description$/);
