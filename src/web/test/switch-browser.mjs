@@ -587,6 +587,46 @@ try{
  await settleGameplay('window.civ2SwitchResearch?.some(a=>a.advance==='+advance.advance+' && a.current)');
  console.log('Verified research change:',advance);
  await openChoice(/^Back$/);
+ // CVP6: the game's own report windows read through the panel, and the tax rates
+ {
+   const esc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+   const closeWindow=async()=>{
+     const buttons=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.kind===6&&c.enabled).map(c=>c.label.replace(/&/g,""))');
+     const close=buttons.find(b=>/^(close|ok|done)$/i.test(b))||buttons.at(-1);
+     assert.ok(close,'No button to close the window');
+     await openChoice(new RegExp('^'+esc(close)+'$'));
+     await wait('!window.civ2SwitchWindow',30000);
+     await settleGameplay(ready);
+   };
+   await openChoice(/^Advisors$/);
+   await openChoice(/^City Status/i);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0',30000);
+   const report=await labels();
+   console.log('City Status report:',JSON.stringify(report.slice(0,10)));
+   assert.ok(report.some(l=>l.includes(city.name)),'City Status does not name '+city.name);
+   await fit();await shot('report-city-status');
+   await closeWindow();
+   await openChoice(/^Back to management$/);
+   await openChoice(/^Kingdom$/);
+   await openChoice(/^Tax Rate/i);
+   await wait('window.civ2SwitchWindow?.kind===2 && !!window.civ2SwitchWindow.rates',30000);
+   const r0=await evaluate('window.civ2SwitchWindow.rates');
+   const up=r0.tax<r0.max, want=up?r0.tax+1:r0.tax-1;
+   await fit();await shot('tax-rates');
+   await openChoice(new RegExp('^Tax '+r0.tax*10+'%.* — '+(up?'raise':'lower')+' to '+want*10+'%$'));
+   await wait('window.civ2SwitchWindow?.rates?.tax==='+want,30000);
+   const r1=await evaluate('window.civ2SwitchWindow.rates');
+   await closeWindow();
+   await settleGameplay('window.civ2SwitchEmpire?.taxRate==='+want*10,60000);
+   console.log('Tax rate set by switch:',JSON.stringify(r0),'→',JSON.stringify(r1));
+   await openChoice(/^Back to management$/);
+   await openChoice(/^World reports$/);
+   await openChoice(/^Demographics/i);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0',30000);
+   console.log('Demographics report:',JSON.stringify((await labels()).slice(0,8)));
+   await closeWindow();
+   await openChoice(/^Back to management$/);
+ }
  await openChoice(/^Back to command council$/);
  await settleGameplay(ready);
  // Then the remaining units' turns: End turn now when a unit still has

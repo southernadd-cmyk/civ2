@@ -5,6 +5,8 @@
 #include "lang.h"
 #ifdef __wasm__
 extern void switch_poll_active_dialog(ModalMenuWindow *window);
+extern void switch_poll_window(ModalMenuWindow *window);
+extern void switch_window_done(ModalMenuWindow *window);
 #endif
 
 /* 00408010 auto */
@@ -4789,12 +4791,17 @@ void ModalMenuWindow::run_modal_loop()
 #ifdef __wasm__
       switch_poll_active_dialog(this);
       if (!modal_running) break;
+      switch_poll_window(this);
+      if (!modal_running) break;
 #endif
       win_dispatch_one_message();
       if (on_modal_idle != 0) {
         on_modal_idle();
       }
     }
+#ifdef __wasm__
+    switch_window_done(this);
+#endif
     if (modal_wnd.depth == 0) {
       owner_after = 0;
     }

@@ -3937,6 +3937,129 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
     }
   }
 }
+// The window mirror (Phase 6): the game's own report windows (the advisors
+// and the World reports) and the tax rates, while their modal loop runs.
+// A report's text is read as its paint routine draws it (each string and
+// where); its buttons and scroll bars are choices. The tax rates: the three
+// rates, their locks and what they yield.
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_begin")))
+void host_switch_window_begin(int kind,int report);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_text")))
+void host_switch_window_text(int x,int y,const char *text);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_button")))
+void host_switch_window_button(int index,int kind,const char *label,int enabled,int pos,int lo,int hi);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_rates")))
+void host_switch_window_rates(int tax,int science,int lux,int max,int locks,int total_tax,int total_science,int upkeep);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_end")))
+void host_switch_window_end();
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_poll")))
+int host_switch_window_poll();
+extern "C" void (*plat_draw_text_hook)(const char *text,int len,int x,int y);
+enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2 };
+static void switch_window_text(const char *text,int len,int x,int y) {
+  char buf[256];
+  while(len>0 && (u8)text[len-1]<=' ')--len;
+  if(len<=0)return;
+  if(len>(int)sizeof buf-1)len=(int)sizeof buf-1;
+  memcpy(buf,text,len); buf[len]=0;
+  host_switch_window_text(x,y,buf);
+}
+// (the controls of a window: buttons as choices, scroll bars as Up and Down)
+static void switch_window_controls(Wnd *w) {
+  int index=0;
+  for(Control *c=(Control *)w->control_list; c && index<32; c=(Control *)c->next_ctrl, ++index) {
+    if(!c->hwnd || !IsWindowVisible((HWND)(uptr)c->hwnd))continue;
+    if(c->ctrl_type==6) {
+      char label[128]={0};
+      GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
+      host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0 && IsWindowEnabled((HWND)(uptr)c->hwnd),0,0,0);
+    } else if(c->ctrl_type==8) {
+      int lo=0,hi=0;
+      scrollbar_hwnd_get_range((HWND)(uptr)c->hwnd,&lo,&hi);
+      if(hi>lo)host_switch_window_button(index,8,"",1,(int)((Scrollbar *)c)->cur_pos,lo,hi);
+    }
+  }
+}
+static Control *switch_window_control(Wnd *w,int index) {
+  Control *c=(Control *)w->control_list;
+  for(int i=0;c && i<index;++i)c=(Control *)c->next_ctrl;
+  return c;
+}
+static ModalMenuWindow *switch_window_shown=0;
+static int switch_window_dirty=1;
+// (its modal loop ended: the panel's view of it closes)
+void switch_window_done(ModalMenuWindow *window) {
+  if(window!=switch_window_shown)return;
+  switch_window_shown=0;
+  host_switch_window_begin(0,0);
+  host_switch_window_end();
+}
+void switch_poll_window(ModalMenuWindow *window) {
+  ModalMenuWindow *&shown=switch_window_shown;
+  int &dirty=switch_window_dirty;
+  int kind=0;
+  Wnd *w=(Wnd *)window;
+  if(switch_mirrored_dialog && dialog_state.active==switch_mirrored_dialog)return;
+  if(window==(ModalMenuWindow *)((i8 *)&advisor_state.wnd))kind=SWITCH_WINDOW_REPORT;
+  else if(taxrate_wnd.active && taxrate_wnd.dlg && window==(ModalMenuWindow *)&taxrate_wnd.dlg->window)kind=SWITCH_WINDOW_TAX;
+  if(!kind)return;
+  if(shown!=window){shown=window;dirty=1;}
+  if(dirty) {
+    dirty=0;
+    host_switch_window_begin(kind,kind==SWITCH_WINDOW_REPORT?advisor_state.report_id:0);
+    if(kind==SWITCH_WINDOW_REPORT) {
+      SurfaceWindow *sw=(SurfaceWindow *)((i8 *)&advisor_state.window);
+      if(sw->on_paint) {
+        plat_draw_text_hook=switch_window_text;
+        sw->on_paint();
+        plat_draw_text_hook=0;
+      }
+    } else {
+      TaxRateDialog *t=taxrate_wnd.dlg;
+      int locks=(t->rate_locked[0]?1:0)|(t->rate_locked[1]?2:0)|(t->rate_locked[2]?4:0);
+      host_switch_window_rates((int)t->tax_rate_sel,(int)t->sci_rate_sel,(int)t->lux_rate_sel,(int)t->max_rate_value,locks,
+                               (int)t->total_tax,(int)t->total_science,(int)t->total_upkeep_value);
+    }
+    switch_window_controls(w);
+    host_switch_window_end();
+  }
+  int selected=host_switch_window_poll();
+  if(selected<0)return;
+  dirty=1;
+  // 0..31: a button; 1000+index*1000... a scroll bar: 100000+index*1000+position
+  if(selected>=100000) {
+    int index=(selected-100000)/1000,pos=(selected-100000)%1000;
+    Control *c=switch_window_control(w,index);
+    if(c && c->ctrl_type==8) {
+      Scrollbar *bar=(Scrollbar *)c;
+      int lo=0,hi=0;
+      scrollbar_hwnd_get_range((HWND)(uptr)c->hwnd,&lo,&hi);
+      if(pos<lo)pos=lo;
+      if(pos>hi)pos=hi;
+      bar->set_pos(pos);
+      if(bar->on_change)bar->on_change(pos);
+    }
+  } else if(kind==SWITCH_WINDOW_TAX && selected>=10000) {
+    // 10000+rate*100+tenths: tax 0, science 1, luxury 2; 20000+lock
+    TaxRateDialog *t=taxrate_wnd.dlg;
+    if(selected>=20000 && selected<20003) {
+      Checkbox *box=&t->lock_checkboxes[selected-20000];
+      box->set_checked(!box->is_checked());
+      taxrate_on_lock_toggled((int)box->ctrl_id,(int)box->is_checked());
+    } else {
+      int rate=(selected-10000)/100,pos=(selected-10000)%100;
+      if(rate==0){t->tax_scrollbar_obj.set_pos(pos);taxrate_on_tax_scroll(pos);}
+      else if(rate==1){t->sci_scrollbar.set_pos(pos);taxrate_on_science_scroll(pos);}
+      else if(rate==2){t->lux_scrollbar.set_pos(pos);taxrate_on_lux_scroll(pos);}
+    }
+  } else if(selected<32) {
+    Control *c=switch_window_control(w,selected);
+    if(c && c->ctrl_type==6 && ((Button *)c)->is_enabled) {
+      // (as clicked: the window's own callback)
+      ((Button *)c)->fire_callback((i32)c->ctrl_id);
+    }
+  }
+}
 #endif
 
 u32 Dialog::run_modal(char *out_text,int timeout_secs)

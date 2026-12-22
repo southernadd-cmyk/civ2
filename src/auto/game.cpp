@@ -190,12 +190,18 @@ extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_e
 void host_switch_menu_end(void);
 // The items the panel offers: those that act at once or open a dialog the
 // panel mirrors (Game, Graphic and City Report options: checkbox dialogs).
-// The rest wait for their own phase: Go To and paradrop (map targets), the
-// Kingdom, Advisors and World windows, Build City (its name field), the
+// The rest: the High Council, Chat with Kings, the casualty timeline and
+// the throne room (windows of their own), Build City (its name field), the
 // cheat menu and the editors.
 static bool switch_menu_offered(int cmd) {
   switch (cmd) {
   case CMD_GAME_OPTIONS: case CMD_GRAPHIC_OPTIONS: case CMD_CITY_REPORT_OPTIONS:
+  // (Kingdom: the tax rates window and the government's dialogs; the
+  // advisors and World reports: the report windows the panel reads)
+  case CMD_TAX_RATE: case CMD_FIND_CITY: case CMD_REVOLUTION: case CMD_ACTIVATE_UNIT:
+  case CMD_CITY_STATUS: case CMD_DEFENSE_MINISTER: case CMD_FOREIGN_MINISTER: case CMD_ATTITUDE_ADVISOR:
+  case CMD_TRADE_ADVISOR: case CMD_SCIENCE_ADVISOR:
+  case CMD_WONDERS: case CMD_TOP_CITIES: case CMD_SCORE: case CMD_DEMOGRAPHICS: case CMD_SPACESHIPS:
   case CMD_BUILD_ROAD: case CMD_BUILD_IRRIGATION: case CMD_BUILD_MINES: case CMD_TRANSFORM:
   case CMD_BUILD_AIRBASE: case CMD_BUILD_FORTRESS: case CMD_AUTOMATE: case CMD_CLEAN_POLLUTION:
   case CMD_PILLAGE: case CMD_UNLOAD: case CMD_HOME_CITY: case CMD_FORTIFY: case CMD_SLEEP:

@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -110,4 +110,16 @@ assert.equal(cityTileLabel({index:20,x:10,y:10,terrain:1,food:2,shields:2,trade:
 assert.equal(cityUnitLabel({name:'Phalanx',orders:2,veteran:true,health:50}),'Veteran Phalanx — fortified, health 50%');
 assert.equal(cityUnitLabel({name:'Settlers',orders:-1,veteran:false,health:100}),'Settlers — ready');
 assert.ok(CITY_MENUS.includes('production'));
+// The window mirror: a report in reading order, shadows once; the tax rate stepper
+assert.deepEqual(reportLines([{x:10,y:40,text:'Rome'},{x:12,y:42,text:'Rome'},{x:200,y:41,text:'Size 3'},{x:10,y:10,text:'CITY STATUS'},{x:10,y:70,text:'  '}]),
+  ['CITY STATUS','Rome, Size 3']);
+{
+  const r={tax:4,science:6,lux:0,max:6,locks:[false,true,false],totalTax:5,totalScience:7,upkeep:1};
+  const c=rateChoices(r);
+  assert.deepEqual(c.map(x=>x.label).slice(0,4),['Tax 40% — raise to 50%','Tax 40% — lower to 30%','Science 60% (locked) — lower to 50%','Luxuries 0% — raise to 10%']);
+  assert.equal(c.find(x=>x.label==='Tax 40% — raise to 50%').choice,10005);
+  assert.equal(c.find(x=>x.label==='Unlock science').choice,20001);
+  assert.equal(ratesSummary(r),'Tax 40%, science 60%, luxuries 0% (most 60%). Income 5 gold, upkeep 1 gold, science 7 a turn');
+  assert.deepEqual(menuReports([{menu:5,command:0x501,enabled:true},{menu:5,command:0x502,enabled:false},{menu:6,command:0x603,enabled:true}],5).map(i=>i.command),[0x501]);
+}
 console.log('Switch scanner unit tests passed');
