@@ -4,6 +4,8 @@
 #include "../platform/hd.h"
 #include "hd_game.h"
 void hd_bind_cityview(CityViewWindow *w);
+/* (port) The words of a scene for the switch edition (window_dialog.cpp) */
+void switch_scene_say(const char *text);
 
 /* 00454260 auto */
 void __cdecl cityview_open(uptr city)
@@ -238,6 +240,13 @@ void CityViewWindow::run_modal()
   if (2 < game.multiplayer) {
     surface_wnd.window.set_modal_idle_callback(net_modal_idle_poll);
   }
+  /* (its title, as draw_title writes it) */
+  text_clear();
+  text_append(cities[city_id].name);
+  text_append_colon();
+  text_append_space();
+  text_append_year((int)game.year);
+  switch_scene_say(textbuf.buf);
   surface_wnd.window.run_modal_loop();
   surface_wnd.window.set_modal_idle_callback(0);
   surface_wnd.window.release_capture();
@@ -1051,6 +1060,15 @@ void WonderMovieWindow::play()
         ((SurfaceWindow *)&player_head)->SurfaceWindow::show();
         win_dispatch_all_paints();
         ((AviPlayer *)&player_head)->play();
+        /* (the wonder, and its effect where the movie has it as a caption) */
+        switch_scene_say(label_string(improvements[wonder_index + IMP_FIRST_WONDER].name));
+        {
+          char key[24];
+          const char *effect;
+          snprintf(key, sizeof key, "wonder.effect.%02d", wonder_index);
+          effect = extras_text(key);
+          if (effect && effect != key && strcmp(effect, key)) switch_scene_say(effect);
+        }
         if (2 < game.multiplayer) {
           ((ModalMenuWindow *)&window)->set_modal_idle_callback(net_modal_idle_poll);
         }

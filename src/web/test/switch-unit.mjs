@@ -1,7 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
+import {sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -137,6 +137,11 @@ assert.deepEqual(reportLines([{x:10,y:40,text:'Rome'},{x:12,y:42,text:'Rome'},{x
 // (the size drawn on a city's picture goes with its line)
 assert.deepEqual(reportLines([{x:9,y:1,text:'TOP FIVE CITIES'},{x:50,y:20,text:'1. Kyoto (Japanese)'},{x:9,y:30,text:'2'},{x:50,y:60,text:'2. Berlin (German)'},{x:9,y:70,text:'2'}]),
   ['TOP FIVE CITIES','1. Kyoto (Japanese), size 2','2. Berlin (German), size 2']);
+// (the order on a unit's shield, "-", is no word of the report)
+assert.deepEqual(reportLines([{x:90,y:89,text:'-'},{x:149,y:93,text:'Settlers'},{x:245,y:93,text:'0/1/1'}]),['Settlers, 0/1/1']);
+// A scene's words, in their order, or what to do without any
+assert.equal(sceneText({texts:[{x:0,y:0,text:'Pyramids'},{x:0,y:20,text:'Acts as a  granary in every city.'}]}),'Pyramids. Acts as a granary in every city.');
+assert.match(sceneText({texts:[]}),/Continue when you are ready/);
 // Map browsing names all eight directions
 assert.deepEqual(mapBrowseDestinations({x:10,y:10},[[0,-2],[1,-1],[2,0],[1,1],[0,2],[-1,1],[-2,0],[-1,-1]].map(([x,y])=>({x:10+x,y:10+y,terrain:1}))).map(d=>unitCommands[d.command-16]),
   ['North','North-east','East','South-east','South','South-west','West','North-west']);

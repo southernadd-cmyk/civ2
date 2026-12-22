@@ -3,6 +3,11 @@
 #include "auto_common.h"
 #include "hd_game.h"
 #include "../platform/hd.h"
+/* (port) The switch edition's words of a scene (window_dialog.cpp): what the
+   next window's picture says, and a caption held for the player's Continue
+   (0: not in switch play, the game's own pause as before) */
+void switch_scene_say(const char *text);
+int switch_caption_wait(const char *text);
 void hd_throne_room(ThroneRoomWindow *v, int choices);
 
 /* 00419ed3 auto */
@@ -4793,7 +4798,7 @@ void EndgameMovieWindow::defeat_movie_wnd_play()
                  &movie_caption_rect,0);
       gfx_dissolve_blit(&media_wnd,&movie_caption_rect,4,5);
       text_close_file();
-      ui_delay_ticks(0x168);
+      if (!switch_caption_wait(textbuf.buf)) ui_delay_ticks(0x168);
     }
   }
   media_wnd.play();
@@ -4838,7 +4843,7 @@ void __cdecl defeat_movie_on_video_end(void)
     gfx_dissolve_blit((DibSurface *)((*(int *)&endgame_movie_window) + 0x4ec),(RECT *)((*(int *)&endgame_movie_window) + 0x136c),4,5);
     text_close_file();
   }
-  ui_delay_ticks(0x168);
+  if (status != 0 || !switch_caption_wait(textbuf.buf)) ui_delay_ticks(0x168);
   ((ModalMenuWindow *)((*(int *)&endgame_movie_window) + 0x534))->end_modal_loop();
   return;
 }
@@ -5036,7 +5041,7 @@ void EndgameMovieWindow::arrival_movie_wnd_play()
                  &movie_caption_rect,0);
       gfx_dissolve_blit(&media_wnd,&movie_caption_rect,4,5);
       text_close_file();
-      ui_delay_ticks(0x168);
+      if (!switch_caption_wait(textbuf.buf)) ui_delay_ticks(0x168);
     }
   }
   media_wnd.play();
@@ -5082,6 +5087,7 @@ void __cdecl arrival_movie_on_frame(void)
       text_expand_vars_max((const char *)spaceship_arrival_window->movie_caption_text,textbuf.buf,TEXTBUF_SIZE);
       width = rect_width(&spaceship_arrival_window->movie_caption_rect);
       gfx_draw_text_centered((const char *)&textbuf.buf,(i32)spaceship_arrival_window->movie_caption_rect.left,text_y2,width);
+      switch_scene_say(textbuf.buf);
       status = spaceship_arrival_window->movie_caption_font.line_spacing();
       text_y2 += status;
     }
@@ -5203,7 +5209,7 @@ void __cdecl endgame_show_centauri_beaten(uptr civ)
         surface_wnd.draw_text_rect(&font2,(const char *)&textbuf.buf,&text_rect,0);
         gfx_dissolve_blit(&surface_wnd,&text_rect,4,5);
         text_close_file();
-        ui_delay_ticks(0x168);
+        if (!switch_caption_wait(textbuf.buf)) ui_delay_ticks(0x168);
       }
     }
     surface_wnd.window.release_capture();
@@ -5887,13 +5893,18 @@ void DestroyedCivsWindow::run()
     if (destroyed_civs.killers[entry] == (char)killer_civ) {
       draw_entry(entry);
       destroyed_civs_show_date = 1;
+      snprintf(text_buf,sizeof text_buf,"%s: %s ",(const char *)destroyed_civs.names[entry],
+               (const char *)label_string(label_table.string_ids[0x1c7]));
+      text_clear();
+      text_append_year(game_turn_to_year((int)destroyed_civs.turns[entry]));
+      str_append_max((char *)text_buf,textbuf.buf,sizeof text_buf);
       draw_portrait(entry);
       start_tick = timeGetTime();
       snd_play_effect(((uint)(byte)destroyed_civs.portraits[entry] + (uint)map.seed & 7) + 0x53,1,0,0)
       ;
       slide_up();
       ui_delay_ticks(0x3c);
-      do {
+      if (!switch_caption_wait((const char *)text_buf)) do {
         win_dispatch_custom_msgs();
         now = timeGetTime();
         if (2 < game.multiplayer) {
@@ -5920,6 +5931,7 @@ void DestroyedCivsWindow::run()
       str_append_max((char *)text_buf,(const char *)&str_empty_158,sizeof text_buf);
     }
     text_draw_centered(&surface_wnd,(const char *)text_buf,0,0x48,0x280);
+    switch_scene_say((const char *)text_buf);
   }
   gfx_dissolve_blit(&surface_wnd,(RECT *)slot_sprites,4,3);
   text_clear();
