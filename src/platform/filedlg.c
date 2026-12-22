@@ -226,10 +226,13 @@ static void switch_file_publish(const char *title)
         switch_file_choice(MAX_ITEMS,prompt);
     }
     int count=(int)SendMessageA(fd.list,LB_GETCOUNT,0,0);
-    for(int i=0;i<count && i<MAX_ITEMS;++i) {
-        if(SendMessageA(fd.list,LB_GETTEXT,(WPARAM)i,(LPARAM)item)>0)
-            switch_file_choice(i,item);
-    }
+    /* (the files, then the folders, each in the list's order: a scanned list
+       starts with what the player is there for; the choice is the list's row) */
+    for(int folders=0;folders<2;++folders)
+        for(int i=0;i<count && i<MAX_ITEMS;++i) {
+            if(SendMessageA(fd.list,LB_GETTEXT,(WPARAM)i,(LPARAM)item)>0 && (item[0]=='[')==folders)
+                switch_file_choice(i,item);
+        }
     switch_file_choice(MAX_ITEMS+1,"Cancel");
 }
 #endif
