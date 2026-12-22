@@ -561,6 +561,10 @@ export async function runGame(opts) {
         switchResult = Object.freeze({serial: ++resultSerial, command, done: !!done, reason});
     };
     let switchDialogs=[], switchDialogSerial=0, switchLeader='';
+    // Map targets (host_switch_target*): the tiles in the main map view,
+    // {paradropRange, domain, tiles:[{x, y, terrain (-1 unknown), river,
+    // improvements, box: [x, y, w, h] on the game's screen, city, unit, unitOwner}]}
+    let switchTargets=Object.freeze({paradropRange:0,domain:0,tiles:Object.freeze([])}), switchTargetsBuild=null;
     // The menu mirror (host_switch_menu_*): the game's menu items the panel
     // offers, {menu, command, label, enabled, checked}; its label without the
     // accelerator's & and the key after the tab
@@ -609,6 +613,7 @@ export async function runGame(opts) {
         Object.defineProperty(window, 'civ2SwitchCities', {configurable:true,get:()=>Object.freeze(switchCities.slice())});
         Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
         Object.defineProperty(window, 'civ2SwitchMenu', {configurable:true,get:()=>switchMenu});
+        Object.defineProperty(window, 'civ2SwitchTargets', {configurable:true,get:()=>switchTargets});
     }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchResult', {configurable: true, get: () => switchResult});
@@ -642,7 +647,11 @@ export async function runGame(opts) {
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
-                if (command>=100000) {
+                if (command>=2000000 && command<4000000) {
+                    // (a map target: a known tile in view, for the active unit)
+                    const rest=command%1000000,x=rest%4096,y=Math.floor(rest/4096);
+                    if(phase!==1||!switchTargets.tiles.some(t=>t.x===x&&t.y===y&&t.terrain>=0))return false;
+                } else if (command>=100000) {
                     // (a menu item: offered, enabled; Orders for the active unit only)
                     const item=switchMenu.find(i=>i.command===command-100000);
                     if(!phase||!item||!item.enabled||(item.menu===4&&phase!==1))return false;
@@ -717,6 +726,17 @@ export async function runGame(opts) {
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
         host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
             if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount});
+        },
+        host_switch_targets_begin: (paradropRange, domain) => { if (switchEnabled) switchTargetsBuild = {paradropRange, domain, tiles: []}; },
+        host_switch_target: (x, y, terrain, river, improvements, sx, sy, sw, sh, city, unit, unitOwner) => {
+            if (switchTargetsBuild)
+                switchTargetsBuild.tiles.push(Object.freeze({x, y, terrain, river: !!river, improvements,
+                    box: Object.freeze([sx, sy, sw, sh]), city: cstr(city), unit: cstr(unit), unitOwner}));
+        },
+        host_switch_targets_end: () => {
+            if (switchTargetsBuild)
+                switchTargets = Object.freeze({...switchTargetsBuild, tiles: Object.freeze(switchTargetsBuild.tiles)});
+            switchTargetsBuild = null;
         },
         host_switch_menu_begin: () => { if (switchEnabled) switchMenuBuild = []; },
         host_switch_menu_item: (menu, cmd, text, flags) => {

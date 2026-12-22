@@ -192,6 +192,7 @@ static bool switch_menu_offered(int cmd) {
   case CMD_BUILD_ROAD: case CMD_BUILD_IRRIGATION: case CMD_BUILD_MINES: case CMD_TRANSFORM:
   case CMD_BUILD_AIRBASE: case CMD_BUILD_FORTRESS: case CMD_AUTOMATE: case CMD_CLEAN_POLLUTION:
   case CMD_PILLAGE: case CMD_UNLOAD: case CMD_HOME_CITY: case CMD_FORTIFY: case CMD_SLEEP:
+  case CMD_GOTO: case CMD_AIRLIFT: case CMD_PARADROP:
   case CMD_DISBAND: case CMD_WAIT: case CMD_SKIP_TURN: case CMD_END_TURN:
   case CMD_ZOOM_IN: case CMD_ZOOM_OUT: case CMD_MAX_ZOOM_IN: case CMD_STANDARD_ZOOM:
   case CMD_MEDIUM_ZOOM_OUT: case CMD_MAX_ZOOM_OUT: case CMD_MAP_GRID: case CMD_SHOW_HIDDEN_TERRAIN:
@@ -228,8 +229,10 @@ static void switch_menu_publish(void) {
   host_switch_menu_end();
 }
 // Runs an item as the menu bar would; Orders only for the active unit
+// (Paradrop's menu item wants a click on the map: the panel's map target
+// sends the tile instead, switch_target_run)
 static bool switch_menu_run(int phase, int cmd) {
-  if (!switch_menu_item(cmd) || (cmd >> 8 == 4 && phase != 1)) { switch_reason = SWITCH_NOT_HERE; return false; }
+  if (!switch_menu_item(cmd) || (cmd >> 8 == 4 && phase != 1) || cmd == CMD_PARADROP) { switch_reason = SWITCH_NOT_HERE; return false; }
   if (cmd >> 8 == 4 && cmd != CMD_END_TURN && cmd != CMD_DISBAND && cmd != CMD_WAIT &&
       unit_moves_left(game.active_unit) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   switch_state(0);
@@ -243,6 +246,92 @@ extern "C" __attribute__((import_module("host"), import_name("host_switch_moved"
 void host_switch_moved(int id,int x,int y);
 // The command this poll took from the panel (0: none) and why it was not
 // carried out (switch_command's result tells the panel either way)
+// Map targets (P3): the tiles in the main map view, each with its place on
+// the screen (the panel outlines the one it highlights), its terrain as the
+// player knows it, its improvements, a city and the top unit the player can
+// see there; published when the view or the active unit changes.
+extern "C" __attribute__((import_module("host"), import_name("host_switch_targets_begin")))
+void host_switch_targets_begin(int paradrop_range, int domain);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_target")))
+void host_switch_target(int x, int y, int terrain, int river, int improvements, int sx, int sy, int sw, int sh,
+                        const char *city, const char *unit, int unit_owner);
+extern "C" __attribute__((import_module("host"), import_name("host_switch_targets_end")))
+void host_switch_targets_end(void);
+enum { SWITCH_GOTO = 2000000, SWITCH_PARADROP = 3000000, SWITCH_TARGET_END = 4000000 };
+static void switch_targets_publish(int slot) {
+  static int last[14];
+  MapView &mv = map_views_block.map_view_recs[0];
+  NativeWindow *nw = mv.window.native_wnd;
+  if (!nw || !nw->hwnd || !IsWindowVisible(nw->hwnd) || mv.half_tile_width <= 0 || mv.half_tile_height <= 0) return;
+  const Unit &u = units[slot];
+  int key[14] = {mv.origin_x, mv.origin_y, mv.end_x, mv.end_y, mv.zoom, mv.half_tile_width,
+                 (int)mv.client_rect, mv.client_top, (int)mv.client_right, (int)mv.client_bottom,
+                 u.id, u.x * 4096 + u.y, u.moves_used, game.turn};
+  if (!memcmp(key, last, sizeof key)) return;
+  memcpy(last, key, sizeof key);
+  int owner = u.owner;
+  host_switch_targets_begin(cosmic.paradrop_range, unit_types[u.type].domain);
+  int rows = mv.end_y - mv.origin_y + 2, cols = 2 * (int)mv.tile_columns + 4;
+  if (rows > 200) rows = 200;
+  if (cols > 300) cols = 300;
+  for (int y = mv.origin_y - 1; y < mv.origin_y - 1 + rows; ++y) {
+    for (int i = -2; i < cols; ++i) {
+      int x = map_wrap_x(mv.origin_x + i);
+      if (((x ^ y) & 1) || !map_in_bounds(x, y)) continue;
+      i32 cx, cy;
+      ((MapView *)&mv)->tile_to_screen(&cx, &cy, x, y);
+      int w = 2 * mv.half_tile_width, h = 2 * mv.half_tile_height;
+      // (a tile wholly in the view's client area)
+      if (cx < (int)mv.client_rect || cy < mv.client_top || cx + w > (int)mv.client_right || cy + h > (int)mv.client_bottom) continue;
+      POINT p = {(LONG)cx, (LONG)cy};
+      ClientToScreen(nw->hwnd, &p);
+      const Tile *tile = tile_at(x, y);
+      if (!(tile->visible & (1u << (unsigned)owner))) {
+        host_switch_target(x, y, -1, 0, 0, p.x, p.y, w, h, "", "", -1);
+        continue;
+      }
+      int city = city_at(x, y);
+      const char *city_name = city >= 0 ? cities[city].name : "";
+      char unit_name[256] = {0};
+      int unit_owner = -1;
+      if (tile_visible_to(x, y, owner)) {
+        int top = tile_first_unit(x, y);
+        if (top >= 0 && units[top].type < UNIT_TYPE_COUNT) {
+          str_append_string_id(unit_name, unit_types[units[top].type].name);
+          unit_owner = units[top].owner;
+        }
+      }
+      host_switch_target(x, y, tile->terrain & 15, (tile->terrain & 128) != 0, (int)tile_improvements(x, y),
+                         p.x, p.y, w, h, city_name, unit_name, unit_owner);
+    }
+  }
+  host_switch_targets_end();
+}
+// A map target chosen in the panel: go to that tile (as the map's Go To
+// click), or paradrop there (as the paradrop cursor's click); the game's own
+// rules and messages apply
+static bool switch_target_run(int slot, int cmd) {
+  const Unit &u = units[slot];
+  int kind = cmd / 1000000, rest = cmd % 1000000, x = rest % 4096, y = rest / 4096;
+  if (!map_in_bounds(x, y) || !(tile_at(x, y)->visible & (1u << (unsigned)u.owner)) ||
+      (x == u.x && y == u.y)) { switch_reason = SWITCH_NOT_HERE; return false; }
+  if (unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
+  if (kind == 2) {
+    switch_state(0);
+    units[slot].goto_x = (i16)x;
+    units[slot].goto_y = (i16)y;
+    units[slot].orders = ORDER_GOTO;
+    if (bugfix_state(9)) units[slot].aux_timer = '\0';
+    unit_goto_step(slot);
+    return true;
+  }
+  MenuNode *item = ((GameMenu *)((i8 *)&main_menu_block.main_menu))->find_item(CMD_PARADROP);
+  if (!item || (item->flags & 3) || u.moves_used || (u.flags & UNITF_PARADROPPED) ||
+      !(tile_improvements(u.x, u.y) & TILE_CITY)) { switch_reason = SWITCH_NOT_HERE; return false; }
+  switch_state(0);
+  unit_paradrop(slot, x, y);
+  return true;
+}
 static bool switch_command_run(int phase);
 static bool switch_command(int phase) {
   switch_taken = 0; switch_reason = SWITCH_REFUSED;
@@ -278,6 +367,7 @@ static bool switch_command_run(int phase) {
   const Unit &u = units[slot];
   int cmd = switch_taken = host_switch_command(phase,game.turn,slot,u.id,u.x,u.y);
   if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
+  if (cmd >= SWITCH_GOTO && cmd < SWITCH_TARGET_END) return switch_target_run(slot, cmd);
   if (cmd >= 16 && cmd <= 23) {
     // Map browsing changes only the native map viewport. It never issues a unit order.
     static const int dx[8] = {0,1,2,1,0,-1,-2,-1};
@@ -361,6 +451,7 @@ static void switch_state(int phase) {
     switch_research_options();
     switch_empire();
     switch_menu_publish();
+    switch_targets_publish(slot);
     // Describe the unit's neighborhood (movement and the terrain grid need it)
     // and, while browsing elsewhere, the focused neighborhood too. Knowledge
     // remains fog-limited; a tile in both is published twice with equal data.

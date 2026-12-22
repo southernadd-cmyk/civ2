@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -79,4 +79,24 @@ assert.ok(pickerCapacity(800)>=8);
 assert.ok(pickerCapacity(430)>=5);
 assert.equal(dialogHeading({title:'OpenCiv2 5.4.0f Multiplayer',choices:[{label:'Music',checked:true}]}),'Game options');
 assert.equal(dialogHeading({title:'Type In Your Name',choices:[]}),'Type In Your Name');
+// Map targets: moves and directions in the staggered grid, wrapped round the world
+assert.equal(targetDirection(2,0),'1 east');
+assert.equal(targetDirection(0,-2),'1 north');
+assert.equal(targetDirection(1,-1),'1 north-east');
+assert.equal(targetDirection(-3,3),'3 south-west');
+assert.equal(targetDirection(0,0),'Here');
+assert.deepEqual(tileOffset({x:79,y:10},{x:1,y:10},{width:80,flat:false}),{dx:2,dy:0});
+{
+  const unit={x:10,y:10,owner:1};
+  const t=(x,y,terrain,extra={})=>({x,y,terrain,improvements:0,river:false,city:'',unit:'',unitOwner:-1,box:[0,0,64,32],...extra});
+  const targets={paradropRange:2,domain:0,tiles:[t(10,10,2),t(12,10,10),t(11,9,1,{city:'Roma'}),t(14,10,2),t(9,11,-1),t(8,10,3,{unit:'Warriors',unitOwner:2})]};
+  assert.deepEqual(legalTargets('goto',targets,unit).map(x=>x.x+','+x.y),['11,9','14,10','8,10']);
+  assert.deepEqual(legalTargets('paradrop',targets,unit).map(x=>x.x+','+x.y),['11,9','14,10']);
+  assert.equal(legalTargets('browse',targets,unit).length,5);
+  assert.equal(targetLabel(targets.tiles[5],unit),'1 west — Forest, foreign Warriors');
+  assert.equal(targetLabel(targets.tiles[2],unit),'1 north-east — Plains, city Roma');
+  const rows=targetRows(legalTargets('browse',targets,unit),unit);
+  assert.deepEqual(rows.map(r=>r.label),['Row 1 north — 1 tile, Roma','Your row — 4 tiles']);
+  assert.deepEqual(rows[1].tiles.map(x=>x.x),[8,10,12,14]);
+}
 console.log('Switch scanner unit tests passed');
