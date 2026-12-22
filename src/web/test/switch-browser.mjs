@@ -634,7 +634,7 @@ try{
    await fit();await shot('throne-room-view');
    await throneDone();
    await settleGameplay(ready);
-   let piece='';
+   let piece='',next='';
    for(let round=0;round<2;round++){
      assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,26)'),'Throne improvement refused');
      await wait(throneShown(0),60000);
@@ -643,15 +643,21 @@ try{
      await wait(throneShown(1),60000);
      const pieces=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.enabled&&c.label!=="Continue").map(c=>c.label)');
      console.log('Throne room choice:',message.slice(0,160),JSON.stringify(pieces));
-     if(!round){piece=pieces[0].split(' (')[0];await fit();await shot('throne-room-choice');}
-     else assert.ok(pieces.includes(piece+' (level 1 to 2 of 4)'),'Throne section not raised: '+piece+' '+JSON.stringify(pieces));
+     // (a new room has some sections at level 1 already: the next offer is one level up)
+     if(!round){
+       piece=pieces[0].split(' (')[0];
+       const to=+(pieces[0].match(/level (\d) of 4\)$/)?.[1]||pieces[0].match(/ to (\d) of 4\)$/)?.[1]);
+       next=piece+' (level '+to+' to '+(to+1)+' of 4)';
+       await fit();await shot('throne-room-choice');
+     }
+     else assert.ok(pieces.includes(next),'Throne section not raised: '+next+' '+JSON.stringify(pieces));
      await openChoice(new RegExp('^'+esc(piece)+' \\('));
      await wait(throneShown(2),60000);
      await throneDone();
      await wait('!window.civ2SwitchWindow',30000);
      await settleGameplay(ready);
    }
-   console.log('Throne room by switch: '+piece+' built, then raised to level 2');
+   console.log('Throne room by switch: '+piece+' raised twice, offered next as '+next);
    // The Civilopedia: Advances, an entry's page, its description, Back, Close
    await openChoice(/^Back to management$/);
    await openChoice(/^Civilopedia$/);
