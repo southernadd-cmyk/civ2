@@ -6,6 +6,8 @@
 void hd_bind_cityview(CityViewWindow *w);
 /* (port) The words of a scene for the switch edition (window_dialog.cpp) */
 void switch_scene_say(const char *text);
+int switch_scene_held(void);
+static void __cdecl wonder_movie_on_end(void);
 
 /* 00454260 auto */
 void __cdecl cityview_open(uptr city)
@@ -1049,7 +1051,7 @@ void WonderMovieWindow::play()
                  this);
       open_result = ((AviPlayer *)&player_head)->open((const char *)path);
       if (open_result == 0) {
-        ((AviPlayer *)&player_head)->set_end_callback(wonder_movie_close);
+        ((AviPlayer *)&player_head)->set_end_callback(wonder_movie_on_end);
         ((WndHandlers *)&player_field_58)->set_lbuttonup_handler((WndMouseFn)wonder_movie_close);
         ((DibSurface *)&player_head)->avi_player_set_palette(((GamePalette *)palette_bytes))
         ;
@@ -1124,6 +1126,15 @@ void __cdecl wonder_movie_close(void)
 
 {
   font_size16_bold_block.wonder_movie_wnd->window.end_modal_loop();
+  return;
+}
+
+/* (port) The movie played to its end: closed, as the original's, or in
+   switch play left on its last picture until Continue */
+static void __cdecl wonder_movie_on_end(void)
+
+{
+  if (!switch_scene_held()) wonder_movie_close();
   return;
 }
 

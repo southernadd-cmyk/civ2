@@ -728,7 +728,9 @@ try{
    // The words of the end of the game and of a wonder's film: each caption
   // waits for Continue, is read again on request, and is what the panel says
   for(const [command,name,least,words] of [[29,'Another nation reaches Alpha Centauri',5,/Alpha.*CIVILIZATION/s],
-      [30,'The last rival destroyed',2,/Babylonians.*rules the whole planet/s],[31,"A wonder's film",0,/\w/]]){
+      [30,'The last rival destroyed',2,/Babylonians.*rules the whole planet/s],[31,"A wonder's film",1,/Pyramids/]]){
+    // (the films come in the background after the start: the game has none until then)
+    if(command===31)await wait('!!window.civ2OwnWonders',60000);
     assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,'+command+')'),name+' refused');
     const before=await evaluate('window.civ2SwitchResult?.serial||0'), said=[];
     for(let i=0;i<12;i++){
@@ -739,6 +741,9 @@ try{
       if(text)said.push(text);
       if(i===0){
         await fit();await shot('scene-'+command);
+        // (its window whole beside the panel, not behind it)
+        const place=await evaluate('(()=>{const p=window.civ2SwitchWindow.place,v=window.civ2SwitchView,c=document.getElementById("screen").getBoundingClientRect(),a=document.getElementById("screen").parentElement.getBoundingClientRect();if(!p)return null;const k=c.width/v.screenW;return {l:c.left+p.x*k-a.left,r:a.right-(c.left+(p.x+p.w)*k),t:c.top+p.y*k-a.top,b:a.bottom-(c.top+(p.y+p.h)*k)};})()');
+        assert.ok(place&&Object.values(place).every(n=>n>=-2),name+': window not whole '+JSON.stringify(place));
         if(text){
           // (a caption stays: longer than the game's own six seconds)
           await new Promise(r=>setTimeout(r,command===29?8000:0));

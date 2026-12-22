@@ -3942,6 +3942,8 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
 // A report's text is read as its paint routine draws it (each string and
 // where); its buttons and scroll bars are choices. The tax rates: the three
 // rates, their locks and what they yield.
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_place")))
+void host_switch_window_place(int x,int y,int w,int h);
 extern "C" __attribute__((import_module("host"),import_name("host_switch_enabled")))
 int host_switch_enabled();
 extern "C" __attribute__((import_module("host"),import_name("host_switch_window_begin")))
@@ -4156,6 +4158,11 @@ static int switch_window_dirty=1;
 // the game), drawn into its picture before its loop begins or during it
 static char switch_scene_text[4][1024];
 static int switch_scene_count=0;
+// (where the window is on the game's screen: the page shows it whole)
+static void switch_window_place(HWND hwnd) {
+  RECT r;
+  if(hwnd && GetWindowRect(hwnd,&r))host_switch_window_place(r.left,r.top,r.right-r.left,r.bottom-r.top);
+}
 static void switch_scene_publish(const char *caption) {
   host_switch_window_begin(SWITCH_WINDOW_SCENE,caption?1:0);
   if(caption)host_switch_window_text(0,0,caption);
@@ -4173,6 +4180,8 @@ void switch_scene_say(const char *text) {
 int switch_caption_wait(const char *text) {
   if(!text || !*text || game.multiplayer!=0 || !host_switch_enabled())return 0;
   switch_scene_publish(text);
+  // (the caption's window holds the mouse)
+  switch_window_place(GetCapture());
   host_switch_window_end();
   while(host_switch_window_poll()!=0) {
     win_dispatch_custom_msgs();
@@ -4249,6 +4258,7 @@ void switch_poll_window(ModalMenuWindow *window) {
                                (int)t->total_tax,(int)t->total_science,(int)t->total_upkeep_value);
     }
     if(kind==SWITCH_WINDOW_REPORT || kind==SWITCH_WINDOW_TAX)switch_window_controls(w);
+    if(((WndBase *)window)->get_window())switch_window_place(((WndBase *)window)->get_window()->hwnd);
     host_switch_window_end();
   }
   int selected=host_switch_window_poll();
@@ -4316,12 +4326,18 @@ void switch_poll_window(ModalMenuWindow *window) {
     }
   }
 }
+// A film over: its last picture stays, with its words, until Continue
+int switch_scene_held(void) {
+  return game.multiplayer==0 && switch_scene_count>0 && host_switch_enabled();
+}
 #else
 // (the desktop game: no switch panel; captions pause as they always did)
 void switch_scene_say(const char *text);
 int switch_caption_wait(const char *text);
 void switch_scene_say(const char *) {}
 int switch_caption_wait(const char *) { return 0; }
+int switch_scene_held(void);
+int switch_scene_held(void) { return 0; }
 #endif
 
 u32 Dialog::run_modal(char *out_text,int timeout_secs)
