@@ -107,6 +107,13 @@ Each phase ships as its own PRs with browser tests that check real engine state,
 
 Phases 0 and 1 come first because everything else is built on them. Music on/off and the tutorial's most common hints (found a city, first production, first unit) can ship early in Phase 0 and be completed in Phase 7.
 
+### Phase 8: what is checked, and what is left
+
+- `src/web/test/switch-soak.mjs` plays the game with Space and Enter only: a seeded player wanders through every menu for a set time. On every screen it checks that there is a choice to make, that each choice is named, distinct and fully visible, that the highlighted choice is the one spoken, and that the game goes on. CI plays four games side by side: a desktop window, a phone upright with speech, automatic scanning, and a small window in a frame as in the hub. `--seed=N` replays a wandering, though the game's own random events differ.
+- Any window the game waits on has a way out: those without a screen of their own (the city view, films, the end of the game) offer Continue. The words drawn in those pictures are not read out yet.
+- Not covered by the soak: revolution, disbanding, saving and loading (`switch-browser.mjs` saves and loads), and a whole game to its end.
+- Left: sessions with switch users on real hardware, and the game inside the real hub.
+
 ## 7. Measures
 
 Each phase reports these for its area, measured with automatic scanning at the default 2 s interval:
