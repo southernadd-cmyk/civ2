@@ -674,7 +674,18 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-scene #switch-status{white-space:nowrap;text-overflow:ellipsis;}
 #switch-panel button{display:flex;align-items:center;font-size:clamp(16px,min(1.9vw,3.3vh),29px);padding:.2em .7em;line-height:1.12;}
 #switch-panel button.switch-focus:before{flex:none;margin-right:.35em;}
-#switch-choices{display:flex;flex-direction:column;}#switch-choices>button{flex:0 1 clamp(56px,13vh,110px);}
+#switch-choices{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(48px,1fr);align-content:start;min-height:0;}
+#switch-choices>button{min-height:48px;}
+/* Reserve space for readable actions rather than repeated unit information. */
+#switch-panel{padding:clamp(8px,1.3vw,18px);gap:clamp(4px,.8vh,9px);}
+.sw-brand{padding-bottom:0;}
+.sw-context h1{font-size:clamp(19px,2.1vw,32px);margin-bottom:4px;}
+#switch-status{padding:.25em .5em;min-height:0;font-size:.78em;}
+.sw-map-active .sw-context:has(#sw-unit-card.is-active) p{display:none;}
+#switch-choices>button.switch-focus:before{content:'▶';font-size:.8em;}
+@media(max-height:800px){#switch-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}}
+@media(max-height:440px){#switch-choices{grid-auto-rows:minmax(44px,1fr);}.sw-brand small{display:none;}#switch-choices>button{min-height:44px;}}
+
 #sw-title-art{container-type:size;}
 .sw-title-mark h1{font-size:clamp(26px,min(9cqw,15cqh),104px);letter-spacing:.02em;overflow-wrap:normal;}
 .sw-title-mark span,.sw-title-mark p{font-size:clamp(11px,min(2.6cqw,3.4cqh),22px);}
@@ -690,7 +701,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 #sw-targets{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4;}
 #sw-targets polygon{fill:rgba(244,201,107,.28);stroke:#f4c96b;stroke-width:3;}
 /* the name picker: its choices, more on a page, two to a row, so each keeps its size */
-.sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,72px);}
+.sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,72px);}
 .sw-dense #switch-choices>button{font-size:clamp(15px,min(1.7vw,2.9vh),24px);}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
@@ -1117,7 +1128,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             const focused=b.classList.contains('switch-focus');
             b.style.fontSize='';b.classList.remove('sw-tight');b.classList.add('switch-focus');
             const over=()=>b.scrollHeight>b.clientHeight+1||b.scrollWidth>b.clientWidth+1;
-            for(let size=parseFloat(getComputedStyle(b).fontSize);size>12&&over();)b.style.fontSize=(size-=1)+'px';
+            for(let size=parseFloat(getComputedStyle(b).fontSize);size>16&&over();)b.style.fontSize=(size-=1)+'px';
             // (still too much at the smallest text: its lines closer)
             b.classList.toggle('sw-tight',over());
             b.classList.toggle('switch-focus',focused);
