@@ -1,5 +1,6 @@
 // Real Chromium keyboard-only switch launch smoke test; no original game files.
 import assert from 'node:assert/strict';
+import {legalTargets, tileOffset, targetDirection} from '../switch.js';
 import {join} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {ROOT,serve,browser,tmpDir} from './cdp.mjs';
@@ -113,7 +114,6 @@ try{
      };
      await wait('window.civ2SwitchDialog?.id==='+dialog.id+' && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Change /.test(b.textContent))',30000);
      await pick(/^Change /);
-     await pick(/^Clear$/);
      for(const ch of 'Ada'){await pick(/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
      await shot('name-picker');
      await pick(/^Done — Ada$/);
@@ -311,6 +311,45 @@ try{
    await chooseAcrossPages(/^Done$/);
    await settleGameplay(unitReady,60000);
    console.log('Game Options toggled and kept: Fast unit slide',before,'→',!before,'→',before);
+ }
+ // CVP4: map targets (P3) on the real map. Browse: a row highlighted is
+ // outlined on the map. Go to a tile: a tile one move away chosen through
+ // its row, then the tile; the settler goes there by the game's own Go To.
+ {
+   const unitReady='window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog';
+   await settleGameplay(unitReady);
+   await wait('window.civ2SwitchTargets?.tiles.filter(t=>t.terrain>=0).length>8',30000);
+   await chooseAcrossPages(/^Explore map — browse only$/);
+   await chooseAcrossPages(/^Browse tiles on the map$/);
+   await wait('document.querySelector("#sw-heading")?.textContent==="Choose a tile"');
+   await press('Space');
+   await wait('document.querySelectorAll("#sw-targets polygon").length>0',5000);
+   await fit();await shot('map-target-row');
+   console.log('Map target outlined:',await evaluate('document.querySelector("#switch-choices button.switch-focus")?.textContent'),
+     await evaluate('document.querySelectorAll("#sw-targets polygon").length'));
+   await chooseAcrossPages(/^Back$/);
+   await chooseAcrossPages(/^Back to command council$/);
+   const s0=await state(), map=await evaluate('window.civ2SwitchMap');
+   const near=await evaluate('window.civ2SwitchTargets.tiles');
+   const legal=legalTargets('goto',{...(await evaluate('window.civ2SwitchTargets')),tiles:near},s0.unit,map);
+   const target=legal.find(t=>{const o=tileOffset(s0.unit,t,map);return (Math.abs(o.dx)+Math.abs(o.dy))/2===1;});
+   assert.ok(target,'No land tile one move away in view');
+   const {dx,dy}=tileOffset(s0.unit,target,map);
+   await chooseAcrossPages(/^Move or attack$/);
+   await chooseAcrossPages(/^Go to a farther tile$/);
+   await wait('document.querySelector("#sw-heading")?.textContent==="Choose a tile"');
+   const tileLabel=new RegExp('^'+targetDirection(dx,dy)+' — ');
+   if(legal.length>8){
+     const rowLabel=new RegExp('^'+(dy?'Row '+Math.abs(dy)+(dy<0?' north':' south'):'Your row')+' — ');
+     await chooseAcrossPages(rowLabel);
+   }
+   await chooseAcrossPages(tileLabel);
+   const command=2000000+target.y*4096+target.x;
+   await wait('window.civ2SwitchResult?.command==='+command,30000);
+   assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Go to a tile was refused');
+   await settleGameplay('('+unitReady+') && window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y,180000);
+   await fit();await shot('goto-tile');
+   console.log('Go to a tile:',s0.unit.x+','+s0.unit.y,'→',target.x+','+target.y,'('+targetDirection(dx,dy)+', '+legal.length+' legal targets)');
  }
  const start=await state();
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');

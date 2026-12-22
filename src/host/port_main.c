@@ -199,6 +199,10 @@ void HOST(switch_dialog_check)(Host *h,u32 index,u32 checked) { (void)h;(void)in
 void HOST(switch_dialog_edit)(Host *h,u32 field,u32 label,u32 initial,u32 max_len) { (void)h;(void)field;(void)label;(void)initial;(void)max_len; }
 u32 HOST(switch_dialog_edit_value)(Host *h,u32 field,u32 buf,u32 size) { (void)h;(void)field;(void)buf;(void)size;return (u32)-1; }
 void HOST(switch_leader)(Host *h,u32 name) { (void)h;(void)name; }
+void HOST(switch_targets_begin)(Host *h,u32 range,u32 domain) { (void)h;(void)range;(void)domain; }
+void HOST(switch_target)(Host *h,u32 x,u32 y,u32 terrain,u32 river,u32 improvements,u32 sx,u32 sy,u32 sw,u32 sh,u32 city,u32 unit,u32 owner)
+{ (void)h;(void)x;(void)y;(void)terrain;(void)river;(void)improvements;(void)sx;(void)sy;(void)sw;(void)sh;(void)city;(void)unit;(void)owner; }
+void HOST(switch_targets_end)(Host *h) { (void)h; }
 void HOST(switch_note_line)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_empire)(Host *h,u32 name,u32 government,u32 year,u32 gold,
  u32 city_count,u32 population,u32 units_count,u32 military,u32 attack,u32 defense,
