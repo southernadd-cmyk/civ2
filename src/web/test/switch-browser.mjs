@@ -605,7 +605,10 @@ try{
    await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole report")',30000);
    const report=await labels();
    console.log('City Status report:',JSON.stringify(report.slice(0,10)));
-   assert.ok(report.some(l=>l.includes(city.name)),'City Status does not name '+city.name);
+   // (the whole report: its lines run on over the panel's pages)
+   const reportText=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" | ")');
+   console.log('City Status text:',reportText.slice(0,400));
+   assert.ok(reportText.includes(city.name),'City Status does not name '+city.name);
    await fit();await shot('report-city-status');
    await closeWindow();
    await openChoice(/^Back to management$/);
