@@ -191,7 +191,7 @@ jobs:
                       bad.append(rel)
                   elif plain.endswith('.txt'):
                       if rel.startswith('data/text/') and rel.endswith('.TXT.gz'):
-                          own = os.path.join(native, 'text', f[:-3])
+                          own = os.path.join(native, 'text', *rel[len('data/text/'):-3].split('/'))
                           if not os.path.exists(own) or gzip.open(os.path.join(d, f)).read() != open(own, 'rb').read():
                               bad.append(rel + ' (not OpenCiv2\'s own data/native/text)')
                       elif rel.startswith('lang/'):

@@ -65,6 +65,22 @@ try{
  await select(/Practice: select me/i);
  await wait('document.querySelector("#sw-help-view")?.textContent.includes("Success!")');
  await fit();await shot('practice');
+ // CVP7: each pattern's exercise finished by switch (a wrong answer first)
+ for(const [title,steps] of [
+   ['Confirm or cancel',[/^Practice: Disband$/,/^Cancel$/,/^Practice: Disband$/,/^Confirm: Disband$/]],
+   ['Pick a place on the map',[/^Row 1 south/,/^Back to rows$/,/^Row 1 north/,/^1 north-west — Hills$/]],
+   ['Raise and lower',[/^Tax 40% — raise to 50%$/,/^Tax 50% — raise to 60%$/]]]){
+   await select(/Next lesson/i);
+   await wait('document.querySelector("#sw-help-view h2")?.textContent==='+JSON.stringify(title));
+   for(const step of steps){
+     await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>'+step+'.test(b.textContent))');
+     await select(step);
+   }
+   await wait('document.querySelector("#sw-help-view")?.textContent.includes("Success!")');
+   await fit();
+   console.log('Tutorial exercise finished:',title);
+ }
+ await shot('practice-stepper');
  await select(/Exit tutorial/i);
  await select(/Accessibility settings/i);
  await wait('document.documentElement.classList.contains("sw-settings-active")');
@@ -214,6 +230,12 @@ try{
        continue;
      }
      console.log('Gameplay dialog:',dialog.title,JSON.stringify(dialog.choices));
+     // (CVP7: the game's hints name the panel's choices, no key or mouse)
+     if(/^Civ (Tutorial|Rules)/i.test(dialog.title)){
+       const hint=[dialog.text||[]].flat().join(' ');
+       console.log('Tutorial hint:',hint.slice(0,260));
+       assert.doesNotMatch(hint,/press '|press the '|\bclick|\bmouse\b|arrow\s+keys|(ORDERS|KINGDOM)\s+menu/i);
+     }
      // The host publishes a dialog before the scanner's 100 ms refresh.
      // Wait for a rendered choice belonging to this dialog, not a stale
      // command list or an empty transitional panel.
@@ -588,6 +610,12 @@ try{
  await settleGameplay('window.civ2SwitchResearch?.some(a=>a.advance==='+advance.advance+' && a.current)');
  console.log('Verified research change:',advance);
  await openChoice(/^Back$/);
+ // CVP7: the switch edition's tutorial and wording are what the game reads
+ {
+   const texts=await evaluate('(()=>{const read=n=>new TextDecoder("windows-1252").decode(window.civ2Fs.get("/data/text/"+n)||new Uint8Array(0));const t=read("TUTORIAL.TXT"),d=read("DESCRIBE.TXT");return {hint:t.includes("choose \\"Unit orders\\", then"),old:/arrow keys|ORDERS menu/.test(t),describe:d.length,patched:d.includes("choose \\"Unit orders\\", then \\"Disband\\""),left:/Orders menu/.test(d)}})()');
+   console.log('Switch edition texts:',JSON.stringify(texts));
+   assert.ok(texts.hint&&!texts.old&&texts.patched&&!texts.left&&texts.describe>10000,'The game does not have the switch texts');
+ }
  // CVP6: the game's own report windows read through the panel, and the tax rates
  {
    const esc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
