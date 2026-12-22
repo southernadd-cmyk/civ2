@@ -112,7 +112,8 @@ Phases 0 and 1 come first because everything else is built on them. Music on/off
 - `src/web/test/switch-soak.mjs` plays the game with Space and Enter only: a seeded player wanders through every menu for a set time. On every screen it checks that there is a choice to make, that each choice is named, distinct and fully visible, that the highlighted choice is the one spoken, and that the game goes on. CI plays five games side by side: a desktop window, a phone upright with speech, automatic scanning, a small window in a frame as in the hub, and a small phone (360x640). `--seed=N` replays a wandering, though the game's own random events differ.
 - Any window the game waits on has a way out: those without a screen of their own (the city view, films, the end of the game) offer Continue. The words in those pictures are read out, and a caption the game would show for a few seconds waits for Continue instead.
 - Not covered by the soak: revolution, disbanding, saving and loading (`switch-browser.mjs` saves and loads), and a whole game to its end.
-- Left: sessions with switch users on real hardware, and the game inside the real hub.
+- In the Switch Game Hub each player has their own saves, game options, hall of fame and music setting (`src/web/profile.js`); scanning and speech settings are the hub's own for that player.
+- Left: sessions with switch users on real hardware.
 
 ## 7. Measures
 

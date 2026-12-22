@@ -108,6 +108,7 @@ ASYNC_IMPORTS = ['host.host_wait_event', 'host.host_poll_event', 'host.host_dela
                  'host.host_restart', 'host.host_add_original', 'host.host_file_ready']
 PAGE = ['index.html', 'main.js', 'host.js', 'wasi.js', 'store.js', 'zip.js', 'saves.js', 'setup_run.js',
         'setup_worker.js', 'net.js', 'options.js', 'i18n.js', 'switch.js',
+        'profile.js', 'hub.config.json',
         'art-start.json', 'favicon.svg']
 # The hub's shared switch scanner (src/web/shared/UPSTREAM.md), served as shared/
 SHARED = ['platform.js', 'scan-status-badge.js', 'choice-scan.js', 'choice-scan-adapter.js',

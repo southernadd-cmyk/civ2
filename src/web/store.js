@@ -10,7 +10,9 @@
 // A third, hd, kept the HD graphics' art of former versions, downloaded
 // then (the art is the site's now: main.js clears it, to free its room).
 
-const DB = 'OpenCiv2', FILES = 'files', META = 'meta', HD = 'hd';
+import {profile, recordName, NOT_KEPT} from './profile.js';
+
+const FILES = 'files', META = 'meta', HD = 'hd';
 
 function req(r) {
     return new Promise((resolve, reject) => {
@@ -22,7 +24,12 @@ function req(r) {
 // onBlocked: another tab of this site holds an older version of the store
 // open (its page from before an update), so the upgrade waits for it
 export async function openStore(onBlocked) {
-    const open = indexedDB.open(DB, 3);
+    // (each of the hub's players has their own; a launch whose player is not
+    // known, one emptied at each start)
+    const name = recordName(profile, 'files') || NOT_KEPT;
+    if (name === NOT_KEPT)
+        await req(indexedDB.deleteDatabase(name)).catch(() => {});
+    const open = indexedDB.open(name, 3);
     open.onblocked = () => onBlocked && onBlocked();
     open.onupgradeneeded = (e) => {
         if (e.oldVersion < 1)

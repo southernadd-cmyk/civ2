@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "civ2",
+  "title": "Civilization II",
+  "description": "Build an empire across history, from the first settlers to the space age, one turn at a time.",
+  "version": "1.0",
+  "launchPath": "./",
+  "image": "hd/title.webp",
+  "standalone": true,
+  "profileSaves": 1,
+  "hubs": {
+    "switch": false,
+    "benny": false
+  }
+}
