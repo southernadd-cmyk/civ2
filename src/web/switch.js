@@ -147,12 +147,16 @@ export function tileOffset(unit,tile,map={}){
     if(!map.flat&&map.width>0){dx=((dx%map.width)+map.width)%map.width;if(dx>map.width/2)dx-=map.width;}
     return {dx,dy:tile.y-unit.y};
 }
-const compass8=['east','north-east','north','north-west','west','south-west','south','south-east'];
+// (as steps: straight ones, then diagonal ones, so that no two tiles share
+// a name: 2 north, 1 north-east, or 1 north, 1 north-east beside it)
 export function targetDirection(dx,dy){
-    const moves=(Math.abs(dx)+Math.abs(dy))/2;
-    if(!moves)return 'Here';
-    const sector=Math.round(Math.atan2(-dy/2,dx/2)/(Math.PI/4));
-    return moves+' '+compass8[(sector+8)%8];
+    if(!dx&&!dy)return 'Here';
+    const ax=Math.abs(dx),ay=Math.abs(dy),diag=Math.min(ax,ay);
+    const ns=dy<0?'north':'south',ew=dx>0?'east':'west',parts=[];
+    if(ay>ax)parts.push((ay-ax)/2+' '+ns);
+    if(ax>ay)parts.push((ax-ay)/2+' '+ew);
+    if(diag)parts.push(diag+' '+ns+'-'+ew);
+    return parts.join(', ');
 }
 const OCEAN=10;
 export function tileContents(t,owner){

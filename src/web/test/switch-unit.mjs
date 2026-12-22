@@ -85,6 +85,10 @@ assert.equal(targetDirection(0,-2),'1 north');
 assert.equal(targetDirection(1,-1),'1 north-east');
 assert.equal(targetDirection(-3,3),'3 south-west');
 assert.equal(targetDirection(0,0),'Here');
+// (beside due north, half a step either way: named apart)
+assert.equal(targetDirection(1,-3),'1 north, 1 north-east');
+assert.equal(targetDirection(-1,-3),'1 north, 1 north-west');
+assert.equal(targetDirection(4,-2),'1 east, 2 north-east');
 assert.deepEqual(tileOffset({x:79,y:10},{x:1,y:10},{width:80,flat:false}),{dx:2,dy:0});
 {
   const unit={x:10,y:10,owner:1};
