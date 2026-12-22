@@ -194,6 +194,8 @@ jobs:
           tools/toolchain/node/bin/node src/web/test/net.mjs
       - name: The start without the game (start.mjs)
         run: tools/toolchain/node/bin/node src/web/test/start.mjs
+      - name: Downloads that fail, and Try again by switch (switch-downloads.mjs)
+        run: tools/toolchain/node/bin/node src/web/test/switch-downloads.mjs
       - name: Switch edition keyboard-only browser acceptance
         run: tools/toolchain/node/bin/node src/web/test/switch-browser.mjs
       # (Phase 8: played for many turns by switch only, wandering through every

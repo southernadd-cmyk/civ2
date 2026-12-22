@@ -75,6 +75,11 @@ export function serve(files = null) {
     const server = createServer((req, res) => {
         const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
         const extra = files && files(path);
+        // (a number: the site's answer to it, a failure)
+        if (typeof extra === 'number' && extra > 0) {
+            res.writeHead(extra).end();
+            return;
+        }
         if (extra) {
             res.writeHead(200, {'Content-Type': 'application/octet-stream'});
             res.end(readFileSync(extra));

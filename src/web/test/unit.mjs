@@ -1,6 +1,7 @@
 // The browser host's logic under node (no browser): keys, the wheel, the
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
+import {download, DownloadError, readJson, none, WAITS} from '../download.js';
 import assert from 'node:assert/strict';
 import {typedText, vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, switchDesktopFor, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
@@ -11,6 +12,22 @@ import {iniGet, iniSet, hdWanted, hasOriginalPictures, ORIGINAL_PICTURES} from '
 
 import {hubProfile, recordName} from '../profile.js';
 
+// A download tried again while its failure may pass, and no longer
+{
+    const real=globalThis.fetch;
+    const run=async(...answers)=>{let asked=0;const waits=[];
+        globalThis.fetch=async()=>{const a=answers[Math.min(asked++,answers.length-1)];if(a instanceof Error)throw a;return new Response(a.body??'[1]',{status:a.status??200,headers:a.headers});};
+        const got=await download('x.json',readJson,{},async ms=>{waits.push(ms);}).catch(e=>e);return {got,asked,waits};};
+    try{
+        assert.deepEqual((await run({})).got,[1]);
+        let r=await run({status:429},{});assert.deepEqual(r.got,[1]);assert.equal(r.asked,2);
+        r=await run(new TypeError('Failed to fetch'),{status:503},{body:'[1'},{});assert.deepEqual(r.got,[1]);assert.equal(r.asked,4);
+        r=await run({status:429});assert.ok(r.got instanceof DownloadError);assert.equal(r.got.status,429);assert.equal(r.asked,WAITS.length+1);assert.throws(()=>none(r.got),DownloadError);
+        r=await run({status:404});assert.equal(r.asked,1);assert.deepEqual(none(r.got),[]);
+        r=await run({status:429,headers:{'Retry-After':'8'}},{});assert.equal(r.waits[0],8000);
+        r=await run({status:429,headers:{'Retry-After':'600'}},{});assert.equal(r.waits[0],10000);
+    }finally{globalThis.fetch=real;}
+}
 // Whose saves these are: the hub's player's own, the page's own, or nobody's
 {
     const id = '0123456789abcdef'.repeat(2), other = 'f'.repeat(32), origin = 'https://h';
