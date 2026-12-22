@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -52,4 +52,15 @@ assert.deepEqual(splitSettings({scanInterval:3000,inputSensitivity:100,autoScan:
   {scan:{scanSpeedIndex:2,inputSensitivityIndex:1,autoScan:true,parking:'auto'},voice:{pitch:1.25,voiceName:'x'}});
 assert.deepEqual(SHARED_MODULES.slice(0,1),['platform']);
 assert.equal(SHARED_MODULES.at(-1),'voice-manager');
+// The menu mirror: Orders most used first, disabled ones and End turn left out
+{
+  const items=[{menu:4,command:0x460,label:'Disband',enabled:true},{menu:4,command:0x410,label:'Build Road',enabled:true},
+    {menu:4,command:0x490,label:'End Player Turn',enabled:true},{menu:4,command:0x412,label:'Build Mine',enabled:false},
+    {menu:4,command:0x450,label:'Fortify',enabled:true},{menu:3,command:0x327,label:'Map Grid',enabled:true,checked:true},
+    {menu:3,command:0x310,label:'Zoom In',enabled:false}];
+  assert.deepEqual(menuOrders(items).map(i=>i.label),['Fortify','Build Road','Disband']);
+  assert.deepEqual(menuViews(items).map(menuItemLabel),['Map Grid — on']);
+  assert.equal(menuEnabled(items,MENU_END_TURN),true);
+  assert.equal(menuEnabled(items,0x412),false);
+}
 console.log('Switch scanner unit tests passed');

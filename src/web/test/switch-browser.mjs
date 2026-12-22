@@ -18,6 +18,8 @@ try{
  const wait=async(expression,ms=15000)=>{
    const end=Date.now()+ms;
    while(Date.now()<end){if(await evaluate(expression).catch(()=>false))return;await sleep(150);}
+   // (what the game showed at that moment: a window the panel does not mirror, a stalled game)
+   try{writeFileSync(join(out,'timeout-'+Date.now()+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));}catch{}
    throw Error('Timed out: '+expression+'; state '+JSON.stringify(await evaluate('({status:document.querySelector("#switch-status")?.textContent, page:document.getElementById("status")?.textContent, errors:window.__swErrors, choices:[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent),dialog:window.civ2SwitchDialog,state:window.civ2SwitchState})').catch(()=>null)));
  };
  // (the page's errors, shown when a wait times out: a game that stopped says why)
@@ -224,6 +226,41 @@ try{
    }
    throw Error('Gameplay dialog limit reached: '+condition);
  }
+ // CVP2: the menu mirror, on the first turn while the settler has its moves.
+ // Unit orders are the game's own Orders menu as it stands for this unit;
+ // View's zoom runs through the game's menu command; End turn now ends the
+ // turn with the unit's moves unused (D8).
+ {
+   const unitReady='window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog';
+   await settleGameplay(unitReady);
+   await chooseAcrossPages(/^Unit orders$/);
+   await wait('document.querySelector("#sw-heading")?.textContent==="Unit orders" && window.civ2SwitchMenu?.some(i=>i.menu===4&&i.enabled)',15000);
+   const menu=await evaluate('window.civ2SwitchMenu.filter(i=>i.menu===4&&i.enabled&&i.command!==0x490).map(i=>i.label)');
+   const orders=await labels();
+   assert.ok(orders.some(l=>menu.includes(l))&&!orders.includes('Wait for later'),'Unit orders are not the game\'s Orders menu: '+JSON.stringify({orders,menu}));
+   await fit();await shot('unit-orders-mirror');
+   console.log('Unit orders from the game\'s menu:',menu);
+   await chooseAcrossPages(/^Back to command council$/);
+   await chooseAcrossPages(/^Explore map — browse only$/);
+   await chooseAcrossPages(/^Zoom and map view$/);
+   const resultBefore=await evaluate('window.civ2SwitchResult?.serial||0');
+   await chooseAcrossPages(/^Zoom Out$/);
+   await wait('window.civ2SwitchResult?.serial>'+resultBefore+' && window.civ2SwitchResult.command===100000+0x311',30000);
+   assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Zoom Out was refused');
+   await settleGameplay(unitReady,60000);
+   await shot('zoomed-out');
+   await chooseAcrossPages(/^Zoom In$/);
+   await settleGameplay(unitReady,60000);
+   await chooseAcrossPages(/^Back to exploring$/);
+   await chooseAcrossPages(/^Back to command council$/);
+   const turn0=(await state()).turn;
+   await chooseAcrossPages(/^End turn now$/);
+   await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>/^End turn now — /.test(b.textContent))');
+   await fit();await shot('end-turn-confirm');
+   await chooseAcrossPages(/^End turn now — /);
+   await settleGameplay('('+unitReady+') && window.civ2SwitchState.turn>'+turn0,180000);
+   console.log('End turn now: turn',turn0,'→',(await state()).turn);
+ }
  const start=await state();
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
  assert.equal(start.phase,'unit-input');
@@ -292,7 +329,7 @@ try{
  async function openUnitOrders(){
    for(let i=0;i<5;i++){
      if((await labels()).includes('Move or attack'))await select(/^Unit orders$/);
-     try{await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Wait for later")',3000);return;}catch{}
+     try{await wait('document.querySelector("#sw-heading")?.textContent==="Unit orders" && window.civ2SwitchMenu?.some(i=>i.menu===4&&i.enabled)',3000);return;}catch{}
    }
    throw Error('Unit orders did not open: '+JSON.stringify(await labels()));
  }
@@ -307,7 +344,7 @@ try{
      await chooseAcrossPages(/^End turn$/);
    }else{
      await openUnitOrders();
-     await chooseAcrossPages(/^Skip unit turn$/);
+     await chooseAcrossPages(/^Skip Turn$/);
    }
    await settleGameplay('["unit-input","player-input"].includes(window.civ2SwitchState?.phase) && !window.civ2SwitchDialog',120000);
  }
@@ -393,8 +430,8 @@ try{
  await openChoice(/^Back$/);
  await openChoice(/^Back to command council$/);
  await settleGameplay(ready);
- // Finish remaining units through their regular skip order, then end turn.
- // Some native configurations automatically advance after the last unit.
+ // Then the remaining units' turns: End turn now when a unit still has
+ // moves, End turn once the game waits at the end of the turn.
  const turnBefore=(await state()).turn;
  let advanced=false;
  for(let i=0;i<40;i++){
@@ -406,9 +443,13 @@ try{
      await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+turnBefore,120000);
      advanced=true;break;
    }
-   await openChoice(/^Unit orders$/);
-   await openChoice(/^Skip unit turn$/);
-   await sleep(250);
+   // End turn now, confirmed (P2), with this unit's moves still unused
+   await openChoice(/^End turn now$/);
+   await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>/^End turn now — /.test(b.textContent))');
+   await shot('end-turn-confirm');
+   await openChoice(/^End turn now — /);
+   await settleGameplay('('+ready+') && window.civ2SwitchState.turn>'+turnBefore,180000);
+   advanced=true;break;
  }
  assert.ok(advanced,'Human turn did not advance');
  assert.ok((await state()).turn>turnBefore);
@@ -457,7 +498,7 @@ try{
      break;
    }
    await openChoice(/^Unit orders$/);
-   await openChoice(/^Skip unit turn$/);
+   await openChoice(/^Skip Turn$/);
    await sleep(250);
  }
  assert.ok((await state()).turn>savedTurn,'Game must change after saving');

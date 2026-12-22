@@ -16,7 +16,7 @@ export const tutorialLessons=Object.freeze([
     {title:'Explore and defend',text:'Choose Move or attack, then a compass direction. Listen to the terrain description before selecting. Unknown tiles may contain surprises. Use Fortify to defend or Wait for later to postpone a unit.',tip:'The original game decides which moves are legal.'},
     {title:'Manage your cities',text:'Open Empire management, then Your cities. Choose a city to review food, shields and trade. Change production to select what it should build next.',tip:'Food supports growth. Shields contribute to production.'},
     {title:'Discover technology',text:'Open Empire management, then Research. Select an available advance and confirm it. Science output contributes to discoveries.',tip:'The science council shows progress in beakers.'},
-    {title:'Finish a turn',text:'After your units finish their orders, the End turn choice becomes available. Other civilizations take their turns before you act again.',tip:'Use Save or load from Empire management to keep your progress.'}
+    {title:'Finish a turn',text:'After your units finish their orders, the End turn choice becomes available. To end it sooner, choose End turn now on the command council and confirm. Other civilizations take their turns before you act again.',tip:'Use Save or load from Empire management to keep your progress.'}
 ]);
 // The hub's shared scanner (src/web/shared, UPSTREAM.md), loaded in the
 // switch edition only, in this order
@@ -79,6 +79,20 @@ export function mapBrowseDestinations(focus,tiles,map={}){
 }
 const terrainColors=['#bca56b','#9a9950','#56834e','#305e3d','#827b48','#888a85','#a5b4a3','#e0eaf0','#52766d','#245b43','#376a91'];
 export const unitCommands = Object.freeze(['North','North-east','East','South-east','South','South-west','West','North-west','Wait for later','Fortify unit','Skip unit turn']);
+// The menu mirror (civ2SwitchMenu: the game's own menu items, labels and
+// states). A menu item is sent as command 100000 + its id.
+export const MENU_COMMAND=100000, MENU_END_TURN=0x490;
+// (irreversible orders: confirmed first)
+export const MENU_CONFIRM=Object.freeze([0x460,0x421]);
+// Orders most used first: fortify and sleep, the settlers' work, then the rest
+const ORDER_RANK=[0x450,0x451,0x410,0x411,0x412,0x413,0x470,0x480,0x445,0x430,0x41b,0x420,0x417,0x418,0x421,0x460];
+export function menuOrders(items){
+    const rank=i=>{const r=ORDER_RANK.indexOf(i.command);return r<0?ORDER_RANK.length:r;};
+    return items.filter(i=>i.menu===4&&i.enabled&&i.command!==MENU_END_TURN).sort((a,b)=>rank(a)-rank(b));
+}
+export function menuViews(items){return items.filter(i=>i.menu===3&&i.enabled);}
+export function menuItemLabel(i){return i.label+(i.checked?' — on':'');}
+export function menuEnabled(items,command){return items.some(i=>i.command===command&&i.enabled);}
 export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
 export function citySummary(c){return c.name+', population '+c.size+', tile '+c.x+', '+c.y+', food stored '+c.food+', shields stored '+c.shields+', trade '+c.trade+', science '+c.science+', tax '+c.tax;}
 export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+' shields after change';}
@@ -476,7 +490,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         list.push({label:'Exit switch mode',run:()=>{globalMenu='confirm-exit';signature='';refresh();}},{label:'Back',fixed:true,run:back});
         return list;
     }
-    let page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
+    let pendingOrder=null, page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
     // The game republishes its state thousands of times a second, so a choice
     // made after a scan delay is sent against the current state when that is
     // still the same phase, turn, unit and tile as the choice was made for.
@@ -528,11 +542,27 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                         {label:'Empire management',run:()=>{menu='management';signature='';refresh();}},
                         {label:'Inspect nearby terrain',run:()=>{menu='inspect';page=0;signature='';refresh();}},
                         {label:'Explore map — browse only',run:()=>{menu='map-browse';signature='';refresh();}}];
+                    if(menuEnabled(window.civ2SwitchMenu||[],MENU_END_TURN))list.push({label:'End turn now',run:()=>{menu='confirm-end-turn';signature='';refresh();}});
                 }else if(menu==='unit-actions'){
-                    list=[...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)}))];
+                    const orders=menuOrders(window.civ2SwitchMenu||[]);
+                    // (the game's Orders menu as it stands for this unit; before the mirror, the three basic orders)
+                    list=orders.length?orders.map(i=>({label:menuItemLabel(i),run:()=>{
+                        if(MENU_CONFIRM.includes(i.command)){pendingOrder={label:i.label,command:i.command};menu='confirm-order';signature='';refresh();}
+                        else sendCommand(s,MENU_COMMAND+i.command);}}))
+                        :[...unitCommands.slice(8).map((label,i)=>({label,run:()=>sendCommand(s,i+9)}))];
                     if(window.civ2SwitchCanFound)list.unshift({label:'Found city',run:()=>{menu='confirm-found';signature='';refresh();}});
                     if(health)list.push({label:'Read unit status',run:()=>say(healthLabel(health))});
                     list.push({label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
+                }else if(menu==='confirm-order'&&pendingOrder){
+                    const a=pendingOrder;
+                    list=[{label:'Cancel',run:()=>{menu='unit-actions';signature='';refresh();}},
+                        {label:'Confirm: '+a.label,run:()=>{menu='orders';sendCommand(s,MENU_COMMAND+a.command);signature='';refresh();}}];
+                }else if(menu==='confirm-end-turn'){
+                    list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},
+                        {label:'End turn now — units with moves left stay where they are',run:()=>{menu='orders';sendCommand(s,MENU_COMMAND+MENU_END_TURN);signature='';refresh();}}];
+                }else if(menu==='view'){
+                    list=menuViews(window.civ2SwitchMenu||[]).map(i=>({label:menuItemLabel(i),run:()=>sendCommand(s,MENU_COMMAND+i.command)}));
+                    list.push({label:'Back to exploring',fixed:true,run:()=>{menu='map-browse';signature='';refresh();}});
                 }else if(menu==='confirm-found'){
                     list=[{label:'Cancel',run:()=>{menu='orders';signature='';refresh();}},{label:'Found city with default name',run:()=>{menu='orders';sendCommand(s,13);signature='';refresh();}}];
                 }else if(['cities','city-detail','production','research','confirm-economy','empire','save-load','confirm-load','management'].includes(menu)){
@@ -544,6 +574,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     list=[];
                     if(here)list.push({label:'Inspect focused tile — '+tileLabel(here),run:()=>say(tileLabel(here)+(focus.x===s.unit.x&&focus.y===s.unit.y?' — active unit location':''))});
                     known.forEach(d=>list.push({label:'Pan '+unitCommands[d.command-1]+' to '+terrainNames[d.tile.terrain]+' at '+d.tile.x+', '+d.tile.y,run:()=>sendCommand(s,d.command)}));
+                    if(menuViews(window.civ2SwitchMenu||[]).length)list.push({label:'Zoom and map view',run:()=>{menu='view';signature='';refresh();}});
                     list.push({label:'Center map on active unit',run:()=>sendCommand(s,24)},
                         {label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
                 }else if(menu==='move'){
@@ -665,7 +696,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitMoves.textContent='Movement '+health.moves;
             unitFill.style.width=unitCondition(health)+'%';
         }
-        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
+        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
         heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
