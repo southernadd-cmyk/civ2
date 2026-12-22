@@ -629,7 +629,7 @@ try{
    // both times, so the second offers it one level up
    const throneShown=stage=>'window.civ2SwitchWindow?.kind===3 && window.civ2SwitchWindow.report==='+stage+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read message")';
    const throneDone=async()=>{await openChoice(/^Continue$/);await wait('!window.civ2SwitchWindow || window.civ2SwitchWindow.kind!==3 || window.civ2SwitchWindow.report===1',30000);};
-   await openChoice(/^Look at the throne room$/);
+   await openChoice(/throne room/i);
    await wait(throneShown(3),60000);
    await fit();await shot('throne-room-view');
    await throneDone();
@@ -652,6 +652,35 @@ try{
      await settleGameplay(ready);
    }
    console.log('Throne room by switch: '+piece+' built, then raised to level 2');
+   // The Civilopedia: Advances, an entry's page, its description, Back, Close
+   await openChoice(/^Back to management$/);
+   await openChoice(/^Civilopedia$/);
+   const pediaMenu=await labels();
+   console.log('Civilopedia menu:',JSON.stringify(pediaMenu));
+   await openChoice(/advances/i);
+   const pediaAt=page=>'window.civ2SwitchWindow?.kind===4 && window.civ2SwitchWindow.report%10==='+page;
+   await wait(pediaAt(0)+' && window.civ2SwitchWindow.controls.some(c=>c.kind===9)',30000);
+   const entries=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.kind===9).map(c=>c.label)');
+   console.log('Civilopedia advances:',entries.length,JSON.stringify(entries.slice(0,5)));
+   assert.ok(entries.length>20,'Too few advances listed');
+   const entry=entries[0];
+   await openChoice(new RegExp('^'+esc(entry)+'$'));
+   await wait(pediaAt(1)+' && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
+   const page=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" | ")');
+   console.log('Civilopedia entry:',page.slice(0,300));
+   assert.ok(page.includes(entry),'Entry page does not name '+entry);
+   await fit();await shot('civilopedia-entry');
+   await openChoice(/^Description$/);
+   await wait(pediaAt(2)+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read description")',30000);
+   const description=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text)');
+   console.log('Civilopedia description:',description.length,'paragraphs:',JSON.stringify(description.slice(0,2)).slice(0,300));
+   assert.ok(description.length>1,'No description read');
+   await openChoice(/^Back$/);
+   await wait(pediaAt(1)+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
+   await openChoice(/^Close$/);
+   await wait('!window.civ2SwitchWindow',30000);
+   await settleGameplay(ready);
+   console.log('Civilopedia read by switch: '+entry);
    await openChoice(/^Back to management$/);
    await openChoice(/^World reports$/);
    await openChoice(/^Demographics/i);

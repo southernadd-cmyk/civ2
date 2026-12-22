@@ -102,7 +102,7 @@ export function menuOptions(items){return items.filter(i=>i.menu===1&&i.enabled)
 // (the game's Go To from the menu picks a city; the panel's map target picks a tile)
 export function menuItemLabel(i){return (i.command===0x440?'Go to a city':i.label)+(i.checked?' — on':'');}
 // Kingdom (2), Advisors (5) and World (6): their items the game enables
-export const REPORT_MENUS=Object.freeze([[2,'Kingdom'],[5,'Advisors'],[6,'World reports']]);
+export const REPORT_MENUS=Object.freeze([[2,'Kingdom'],[5,'Advisors'],[6,'World reports'],[9,'Civilopedia']]);
 export function menuReports(items,menu){return items.filter(i=>i.menu===menu&&i.enabled);}
 // The window mirror (P6): a report's text as drawn, in reading order. A
 // string drawn twice close by (its shadow) once; strings on one line (within
@@ -151,8 +151,15 @@ export function tileOffset(unit,tile,map={}){
 // a name: 2 north, 1 north-east, or 1 north, 1 north-east beside it)
 // The throne room (P6): its message, as GAME.TXT wraps it, read as one
 // paragraph; its stage as the heading's line when it has none
-export const THRONE_COMMAND=25;
 export const THRONE_STAGES=['Your people honour you: an improvement for your throne room','Choose a section of your throne room to improve','Your throne room, rebuilt','Your throne room'];
+// The Civilopedia (P6): its list, an entry's page or its description, by
+// the report number the engine gives (category * 10 + page); a long
+// paragraph shortened as a choice, read whole when chosen
+export const PEDIA_PAGES=['Choose an entry','Entry','Description'];
+export function pediaLabel(text,max=120){
+    const t=text.replace(/\s+/g,' ').trim();
+    return t.length>max?t.slice(0,max-1).replace(/\s+\S*$/,'')+'…':t;
+}
 export function throneMessage(texts){
     return [...texts].sort((a,b)=>a.y-b.y||a.x-b.x).map(t=>t.text.trim()).filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
 }
@@ -724,7 +731,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             const bars=gameWindow.controls.filter(c=>c.kind===8).flatMap(c=>[
                 ...(c.pos<c.hi?[{label:'Scroll down',run:pick(100000+c.index*1000+c.pos+1)}]:[]),
                 ...(c.pos>c.lo?[{label:'Scroll up',run:pick(100000+c.index*1000+c.pos-1)}]:[])]);
-            if(gameWindow.kind===3){
+            if(gameWindow.kind===4){
+                // (the Civilopedia: its entries, or an entry's page or description)
+                const mode=gameWindow.report%10;
+                const items=gameWindow.controls.filter(c=>c.kind===9).map(c=>({label:c.label,run:pick(c.index)}));
+                const lines=mode===2?gameWindow.texts.map(t=>t.text.trim()).filter(Boolean):reportLines(gameWindow.texts);
+                if(lastWindow!==gameWindow.serial){lastWindow=gameWindow.serial;announcement=mode===0?PEDIA_PAGES[0]:lines[0]||PEDIA_PAGES[mode];}
+                list=mode===0?[...items,...buttons]:[{label:mode===2?'Read description':'Read whole entry',run:()=>say(lines.join('. '))},
+                    ...buttons.filter(b=>!b.fixed),...lines.map(l=>({label:pediaLabel(l),run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
+            }else if(gameWindow.kind===3){
                 // (the throne room: its message, its pieces, Continue)
                 const message=throneMessage(gameWindow.texts)||THRONE_STAGES[gameWindow.report]||'Your throne room';
                 if(lastWindow!==gameWindow.serial){lastWindow=gameWindow.serial;announcement=THRONE_STAGES[gameWindow.report]||message;}
@@ -913,8 +928,6 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='reports'){
                 list=menuReports(window.civ2SwitchMenu||[],reportMenu).map(i=>({label:menuItemLabel(i),run:()=>sendCommand(s,MENU_COMMAND+i.command)}));
-                // (the throne room, to look at: the game's H key, in no menu)
-                if(reportMenu===2)list.push({label:'Look at the throne room',run:()=>sendCommand(s,THRONE_COMMAND)});
                 list.push({label:'Back to management',fixed:true,run:()=>{menu='management';signature='';refresh();}});
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='empire'&&empire){
@@ -999,8 +1012,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
-        heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):gameWindow?(gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}
