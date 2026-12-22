@@ -394,7 +394,8 @@ try{
      ' && window.civ2SwitchMoved.x==='+candidate.tile.x+
      ' && window.civ2SwitchMoved.y==='+candidate.tile.y;
    for(let retry=0;retry<8;retry++){
-     await wait('('+completed+') || !!window.civ2SwitchDialog || (window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+')',15000);
+     // (a move that ends the turn reports after the other civilizations' turns)
+     await wait('('+completed+') || !!window.civ2SwitchDialog || (window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+')',120000);
      if(await evaluate(completed)){moved=true;break;}
      const dialog=await evaluate('window.civ2SwitchDialog');
      if(dialog){
