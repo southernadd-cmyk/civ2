@@ -118,9 +118,14 @@ static void switch_empire() {
 }
 static void switch_cities() {
   int owner=*(i8 *)&human_civ;
+  // (city_shields_after_change counts from the city whose build state was
+  // saved last, as the city window saves it on opening: each city's own
+  // here, and the open window's put back after)
+  const int saved_box=city_calc.saved_shield_box, saved_category=city_calc.saved_build_category;
   for (int i=0; i<game.num_cities && i<255; ++i) {
     const City &c=cities[i];
     if (!c.id || c.owner!=owner) continue;
+    city_save_build_state(i);
     host_switch_city(i,c.id,c.name,c.x,c.y,c.size,c.food_box,c.shield_box,
                      c.trade,c.science,c.tax,c.building);
     char name[1024];
@@ -131,6 +136,8 @@ static void switch_cities() {
       host_switch_production(i,item,name,(item<0?improvements[-item].cost:unit_types[item].cost)*10,city_shields_after_change(i,item));
     }
   }
+  city_calc.saved_shield_box=saved_box;
+  city_calc.saved_build_category=saved_category;
 }
 extern "C" __attribute__((import_module("host"), import_name("host_switch_health")))
 void host_switch_health(const char *name,int hp,int max_hp,int moves);
