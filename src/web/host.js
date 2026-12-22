@@ -569,6 +569,11 @@ export async function runGame(opts) {
     // disorder, tiles:[{index, x, y, terrain, worked, blocked, food, shields,
     // trade}], specialistTypes:[1..3], buildings/wonders:[{id, name, value}],
     // supported/present:[{id, name, orders, veteran, health}]}; slot -1 closed
+    // The window mirror (host_switch_window_*): the game's report window or
+    // tax rates while open: {serial, kind (1 report, 2 tax rates), report,
+    // texts:[{x, y, text}], controls:[{index, kind (6 button, 8 scroll bar),
+    // label, enabled, pos, lo, hi}], rates}; null when none is open
+    let switchWindow=null, switchWindowBuild=null, switchWindowSerial=0, switchWindowPending=-1;
     const closedCity=Object.freeze({slot:-1,tiles:[],specialistTypes:[],buildings:[],wonders:[],supported:[],present:[]});
     let switchCityWindow=closedCity, switchCityBuild=null;
     let switchTargets=Object.freeze({paradropRange:0,domain:0,tiles:Object.freeze([])}), switchTargetsBuild=null;
@@ -621,6 +626,12 @@ export async function runGame(opts) {
         Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
         Object.defineProperty(window, 'civ2SwitchMenu', {configurable:true,get:()=>switchMenu});
         Object.defineProperty(window, 'civ2SwitchTargets', {configurable:true,get:()=>switchTargets});
+        Object.defineProperty(window, 'civ2SwitchWindow', {configurable:true,get:()=>switchWindow});
+        // (a choice in it: a button's index, 100000+index*1000+position for a
+        // scroll bar, 10000+rate*100+tenths or 20000+lock for the tax rates)
+        Object.defineProperty(window, 'civ2SwitchWindowSelect', {configurable:true,value:(serial,choice)=>{
+            if(!switchWindow||switchWindow.serial!==serial||switchWindowPending>=0||!Number.isInteger(choice)||choice<0)return false;
+            switchWindowPending=choice;return true;}});
         Object.defineProperty(window, 'civ2SwitchCityWindow', {configurable:true,get:()=>switchCityWindow});
     }
     if (switchEnabled)
@@ -651,7 +662,7 @@ export async function runGame(opts) {
             configurable: true, value: (generation, command, cityId) => {
                 const s = switchSnapshot;
                 if (!s || s.generation !== generation || switchPending ||
-                    dialogOpen || switchDialogs.length || document.querySelector('dialog[open]') ||
+                    dialogOpen || switchDialogs.length || switchWindow || document.querySelector('dialog[open]') ||
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
@@ -676,6 +687,8 @@ export async function runGame(opts) {
                         if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
                     }
                 } else if (command===14 || command===15) { if(!phase)return false; }
+                // (a throne room improvement earned: on a test page only)
+                else if (command===26) { if(!phase||!/[?&]switchtest=1\b/.test(location.search))return false; }
                 else if (command>=16 && command<=24) { if(phase!==1)return false; }
                 else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};
@@ -738,6 +751,28 @@ export async function runGame(opts) {
         host_switch_leader: name=>{if(switchEnabled)switchLeader=cstr(name);},
         host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
+        host_switch_window_begin: (kind, report) => {
+            if (!switchEnabled) return;
+            switchWindowBuild = kind ? {kind, report, texts: [], controls: [], rates: null} : null;
+            if (!kind) switchWindowPending = -1;
+        },
+        host_switch_window_text: (x, y, text) => {
+            if (switchWindowBuild && switchWindowBuild.texts.length < 2000) switchWindowBuild.texts.push(Object.freeze({x, y, text: cstr(text)}));
+        },
+        host_switch_window_button: (index, kind, label, enabled, pos, lo, hi) => {
+            if (switchWindowBuild) switchWindowBuild.controls.push(Object.freeze({index, kind, label: cstr(label), enabled: !!enabled, pos, lo, hi}));
+        },
+        host_switch_window_rates: (tax, science, lux, max, locks, totalTax, totalScience, upkeep) => {
+            if (switchWindowBuild) switchWindowBuild.rates = Object.freeze({tax, science, lux, max,
+                locks: [!!(locks & 1), !!(locks & 2), !!(locks & 4)], totalTax, totalScience, upkeep});
+        },
+        host_switch_window_end: () => {
+            if (!switchEnabled) return;
+            const w = switchWindowBuild;
+            switchWindow = w ? Object.freeze({...w, serial: ++switchWindowSerial, texts: Object.freeze(w.texts), controls: Object.freeze(w.controls)}) : null;
+            switchWindowBuild = null;
+        },
+        host_switch_window_poll: () => { const p = switchWindowPending; switchWindowPending = -1; return p; },
         host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
             if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount});
         },

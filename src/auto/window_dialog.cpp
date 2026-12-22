@@ -3937,6 +3937,295 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
     }
   }
 }
+// The window mirror (Phase 6): the game's own report windows (the advisors
+// and the World reports) and the tax rates, while their modal loop runs.
+// A report's text is read as its paint routine draws it (each string and
+// where); its buttons and scroll bars are choices. The tax rates: the three
+// rates, their locks and what they yield.
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_begin")))
+void host_switch_window_begin(int kind,int report);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_text")))
+void host_switch_window_text(int x,int y,const char *text);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_button")))
+void host_switch_window_button(int index,int kind,const char *label,int enabled,int pos,int lo,int hi);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_rates")))
+void host_switch_window_rates(int tax,int science,int lux,int max,int locks,int total_tax,int total_science,int upkeep);
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_end")))
+void host_switch_window_end();
+extern "C" __attribute__((import_module("host"),import_name("host_switch_window_poll")))
+int host_switch_window_poll();
+extern "C" void (*plat_draw_text_hook)(const char *text,int len,int x,int y);
+enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3, SWITCH_WINDOW_PEDIA=4 };
+// The Civilopedia: its list (each entry a choice, 200000 + its place), an
+// entry's page (its text as drawn, the page drawn again as the game draws
+// it when it opens), its description (the text of its edit field, by
+// paragraph); Close 0, Back 1, Description 2
+static ModalMenuWindow *switch_pedia_window(void) {
+  return (ModalMenuWindow *)&pedia_wnd.window.window;
+}
+static void switch_window_text(const char *text,int len,int x,int y);
+static void switch_pedia_publish(void) {
+  PediaWindow *pw=(PediaWindow *)((i8 *)&pedia_wnd.window);
+  int cat=pedia_wnd.category,mode=pedia_wnd.page_mode;
+  if(mode==0) {
+    PediaListNode *lists[9]={0,pedia_wnd.advance_names,pedia_wnd.improvement_names,pedia_wnd.wonder_names,
+      pedia_wnd.unit_names,pedia_wnd.terrain_names,pedia_wnd.government_names,pedia_wnd.concept_names,pedia_wnd.advance_names};
+    PediaListNode *list=cat>=1 && cat<=8 ? lists[cat] : 0;
+    for(int i=0;list && i<pedia_wnd.list_count && i<400;++i)
+      host_switch_window_button(200000+i,9,(const char *)pedia_lookup_text(list,i),1,0,0,0);
+  } else if(mode==1) {
+    plat_draw_text_hook=switch_window_text;
+    pw->clear_links();
+    pw->draw_frame();
+    switch(cat) {
+    case 1: case 8: pw->draw_advance_page(); break;
+    case 2: pw->draw_improvement_page(); break;
+    case 3: pw->draw_improvement(); break;
+    case 4: pw->draw_unit_page(); break;
+    case 5: pw->draw_terrain_page(); break;
+    }
+    plat_draw_text_hook=0;
+    ((DibSurface *)pw)->wnd_blit_surface();
+    if(cat>=1 && cat<=5)host_switch_window_button(2,6,"Description",1,0,0,0);
+  } else {
+    host_switch_window_text(0,0,(const char *)pedia_wnd.title_text);
+    static char text[8192];
+    text[0]=0;
+    if(pw->description_edit.hwnd)GetWindowTextA((HWND)(uptr)pw->description_edit.hwnd,text,sizeof text);
+    // (paragraphs: the file's lines joined, a blank line between them)
+    static char para[8192];
+    int n=0,y=20;
+    for(const char *p=text;;++p) {
+      bool end=!*p;
+      if(!end && *p!='\r' && *p!='\n'){ if(n<(int)sizeof para-1)para[n++]=*p; continue; }
+      // a line ends: a blank line (or the end) ends the paragraph
+      bool blank=!end && (*p=='\r'||*p=='\n') && (p[1]=='\n'?(p[2]=='\r'||p[2]=='\n'):(p[1]=='\r'||p[1]=='\n'));
+      if(end||blank) {
+        while(n>0 && (u8)para[n-1]<=' ')--n;
+        if(n>0){para[n]=0;host_switch_window_text(0,y,para);y+=20;}
+        n=0;
+        if(end)break;
+      } else if(n>0 && para[n-1]!=' ' && n<(int)sizeof para-1)para[n++]=' ';
+    }
+  }
+  if(mode>0)host_switch_window_button(1,6,"Back",1,0,0,0);
+  host_switch_window_button(0,6,"Close",1,0,0,0);
+}
+static void switch_pedia_select(int selected) {
+  if(selected==0)pedia_on_close();
+  else if(selected==1 && pedia_wnd.page_mode>0)pedia_on_back();
+  else if(selected==2 && pedia_wnd.page_mode==1)pedia_toggle_describe(0);
+  else if(selected>=200000 && pedia_wnd.page_mode==0 && selected-200000<pedia_wnd.list_count) {
+    pedia_wnd.topic=pedia_wnd.selected_item=selected-200000;
+    pedia_toggle_describe(0);
+  }
+}
+// The throne room: its stage (0 the announcement, 1 the choice, 2 the room
+// rebuilt, 3 a look at it), its text from GAME.TXT as the game shows it, and
+// its pieces as choices: the eight sections (levels 1 to 4; the names are
+// those of the HD pack's pieces) or, once the room is complete, the seven
+// bonus pieces
+extern int switch_throne_stage;
+static const char *const switch_throne_sections[8]={"Arch","Rug","Dais","Columns","Tapestry","Brazier","Throne","Ceiling medallion"};
+static void switch_throne_text(const char *section) {
+  if(text_open_section((const char *)&main_frame_wnd_block.game_txt_path,section)!=0)return;
+  int y=0;
+  char *line;
+  while(line=(char *)text_read_line_or_end(1),*line!='@') {
+    const char *t=(const char *)text_parse.line_cursor;
+    if(t && *t)host_switch_window_text(0,y,t);
+    y+=20;
+  }
+  text_close_file();
+}
+// (a piece the game would take: the rules of throneroom_on_click; for the
+// bonus pieces, 4 and 5 are one choice, the one not yet built)
+static int switch_throne_piece(ThroneRoomWindow *t,int value) {
+  const u8 *levels=civs[t->throne_civ].throne_room;
+  if(!t->throne_complete)return value>=0 && value<8 && levels[value]<4 ? value : -1;
+  if(value<10 || value>16)return -1;
+  int piece=value-10,bits=levels[8];
+  if(piece==4||piece==5) {
+    if((bits&0x10) && (bits&0x20))return -1;
+    if(piece==4 && (bits&0x10))piece=5;
+    else if(piece==5 && (bits&0x20))piece=4;
+  }
+  return (bits>>piece)&1 ? -1 : piece;
+}
+static void switch_throne_publish(ThroneRoomWindow *t) {
+  if(switch_throne_stage==0)switch_throne_text((const char *)&str_throne);
+  else if(switch_throne_stage==1)switch_throne_text((const char *)&str_addtothrone);
+  if(!t->choosing_item) {
+    host_switch_window_button(0,6,"Continue",1,0,0,0);
+    return;
+  }
+  const u8 *levels=civs[t->throne_civ].throne_room;
+  char label[64];
+  if(!t->throne_complete) {
+    for(int i=0;i<8;++i) {
+      if(levels[i]>=4)snprintf(label,sizeof label,"%s (complete)",switch_throne_sections[i]);
+      else if(levels[i]==0)snprintf(label,sizeof label,"%s (new: level 1 of 4)",switch_throne_sections[i]);
+      else snprintf(label,sizeof label,"%s (level %d to %d of 4)",switch_throne_sections[i],levels[i],levels[i]+1);
+      host_switch_window_button(i,6,label,levels[i]<4,0,0,0);
+    }
+  } else {
+    for(int i=0;i<7;++i) {
+      if(i==4)continue;
+      int piece=switch_throne_piece(t,10+i);
+      snprintf(label,sizeof label,"Bonus piece %d",(piece<0?i:piece)+1);
+      host_switch_window_button(10+i,6,label,piece>=0,0,0,0);
+    }
+  }
+}
+static void switch_window_text(const char *text,int len,int x,int y) {
+  char buf[256];
+  while(len>0 && (u8)text[len-1]<=' ')--len;
+  if(len<=0)return;
+  if(len>(int)sizeof buf-1)len=(int)sizeof buf-1;
+  memcpy(buf,text,len); buf[len]=0;
+  host_switch_window_text(x,y,buf);
+}
+// (the controls of a window: buttons as choices, scroll bars as Up and Down)
+static void switch_window_controls(Wnd *w) {
+  int index=0;
+  for(Control *c=(Control *)w->control_list; c && index<32; c=(Control *)c->next_ctrl, ++index) {
+    if(!c->hwnd)continue;
+    if(c->ctrl_type==6) {
+      // (the label as the button was made with it; its own enabled state)
+      char label[128]={0};
+      GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
+      // (the game draws a button's label as a picture, so the known ones
+      // are named by what they do, and any other by its place)
+      if(!label[0]) {
+        CtrlNotifyFn fn=((Button *)c)->on_click;
+        if(fn==(CtrlNotifyFn)advisor_on_close_clicked)strcpy(label,"Close");
+        else if(fn==(CtrlNotifyFn)taxrate_on_ok_clicked)strcpy(label,"OK");
+        else snprintf(label,sizeof label,"Button %d",index+1);
+      }
+      host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
+    } else if(c->ctrl_type==8) {
+      int lo=0,hi=0;
+      scrollbar_hwnd_get_range((HWND)(uptr)c->hwnd,&lo,&hi);
+      if(hi>lo)host_switch_window_button(index,8,"",1,(int)((Scrollbar *)c)->cur_pos,lo,hi);
+    }
+  }
+}
+static Control *switch_window_control(Wnd *w,int index) {
+  Control *c=(Control *)w->control_list;
+  for(int i=0;c && i<index;++i)c=(Control *)c->next_ctrl;
+  return c;
+}
+static ModalMenuWindow *switch_window_shown=0;
+static int switch_window_dirty=1;
+// (its modal loop ended: the panel's view of it closes)
+void switch_window_done(ModalMenuWindow *window) {
+  if(window!=switch_window_shown)return;
+  switch_window_shown=0;
+  host_switch_window_begin(0,0);
+  host_switch_window_end();
+}
+void switch_poll_window(ModalMenuWindow *window);
+// The advisors (City Status, Defense, Attitude, Trade, Science) leave their
+// window open beside the map, with no modal loop: polled from the game's
+// own input loop instead, while it is open
+void switch_poll_reports(void) {
+  // (the Civilopedia opened from its menu stays open too, over the advisors)
+  ModalMenuWindow *w=(ModalMenuWindow *)((i8 *)&advisor_state.wnd),*pedia=switch_pedia_window();
+  if(!pedia_wnd.closed)switch_poll_window(pedia);
+  else if((int)advisor_state.report_id>=0)switch_poll_window(w);
+  else if(switch_window_shown==w||switch_window_shown==pedia)switch_window_done(switch_window_shown);
+}
+void switch_poll_window(ModalMenuWindow *window) {
+  ModalMenuWindow *&shown=switch_window_shown;
+  int &dirty=switch_window_dirty;
+  int kind=0;
+  Wnd *w=(Wnd *)window;
+  if(switch_mirrored_dialog && dialog_state.active==switch_mirrored_dialog)return;
+  if(window==(ModalMenuWindow *)((i8 *)&advisor_state.wnd))kind=SWITCH_WINDOW_REPORT;
+  else if(taxrate_wnd.active && taxrate_wnd.dlg && window==(ModalMenuWindow *)&taxrate_wnd.dlg->window)kind=SWITCH_WINDOW_TAX;
+  else if(throneroom_wnd && window==(ModalMenuWindow *)&throneroom_wnd->throne_surface_wnd.window)kind=SWITCH_WINDOW_THRONE;
+  else if(window==switch_pedia_window() && !pedia_wnd.closed)kind=SWITCH_WINDOW_PEDIA;
+  if(!kind)return;
+  if(shown!=window){shown=window;dirty=1;}
+  if(dirty) {
+    dirty=0;
+    host_switch_window_begin(kind,kind==SWITCH_WINDOW_REPORT?advisor_state.report_id:kind==SWITCH_WINDOW_THRONE?switch_throne_stage:kind==SWITCH_WINDOW_PEDIA?pedia_wnd.category*10+pedia_wnd.page_mode:0);
+    if(kind==SWITCH_WINDOW_PEDIA) {
+      switch_pedia_publish();
+    } else if(kind==SWITCH_WINDOW_THRONE) {
+      switch_throne_publish(throneroom_wnd);
+    } else if(kind==SWITCH_WINDOW_REPORT) {
+      SurfaceWindow *sw=(SurfaceWindow *)((i8 *)&advisor_state.window);
+      if(sw->on_paint) {
+        plat_draw_text_hook=switch_window_text;
+        sw->on_paint();
+        plat_draw_text_hook=0;
+      }
+    } else {
+      TaxRateDialog *t=taxrate_wnd.dlg;
+      int locks=(t->rate_locked[0]?1:0)|(t->rate_locked[1]?2:0)|(t->rate_locked[2]?4:0);
+      host_switch_window_rates((int)t->tax_rate_sel,(int)t->sci_rate_sel,(int)t->lux_rate_sel,(int)t->max_rate_value,locks,
+                               (int)t->total_tax,(int)t->total_science,(int)t->total_upkeep_value);
+    }
+    if(kind!=SWITCH_WINDOW_THRONE && kind!=SWITCH_WINDOW_PEDIA)switch_window_controls(w);
+    host_switch_window_end();
+  }
+  int selected=host_switch_window_poll();
+  if(selected<0)return;
+  dirty=1;
+  if(kind==SWITCH_WINDOW_PEDIA){switch_pedia_select(selected);return;}
+  if(kind==SWITCH_WINDOW_THRONE) {
+    // (as clicked: Continue ends the stage; a piece the game would take is
+    // chosen and ends the choice)
+    ThroneRoomWindow *t=throneroom_wnd;
+    if(!t->choosing_item) {
+      if(selected==0)window->end_modal_loop();
+    } else {
+      int piece=switch_throne_piece(t,selected);
+      if(piece>=0){t->chosen_item=(u32)piece;window->end_modal_loop();}
+    }
+    return;
+  }
+  // 0..31: a button; 1000+index*1000... a scroll bar: 100000+index*1000+position
+  if(selected>=100000) {
+    int index=(selected-100000)/1000,pos=(selected-100000)%1000;
+    Control *c=switch_window_control(w,index);
+    if(c && c->ctrl_type==8) {
+      Scrollbar *bar=(Scrollbar *)c;
+      int lo=0,hi=0;
+      scrollbar_hwnd_get_range((HWND)(uptr)c->hwnd,&lo,&hi);
+      if(pos<lo)pos=lo;
+      if(pos>hi)pos=hi;
+      bar->set_pos(pos);
+      if(bar->on_change)bar->on_change(pos);
+    }
+  } else if(kind==SWITCH_WINDOW_TAX && selected>=10000) {
+    // 10000+rate*100+tenths: tax 0, science 1, luxury 2; 20000+lock
+    TaxRateDialog *t=taxrate_wnd.dlg;
+    if(selected>=20000 && selected<20003) {
+      Checkbox *box=&t->lock_checkboxes[selected-20000];
+      box->set_checked(!box->is_checked());
+      taxrate_on_lock_toggled((int)box->ctrl_id,(int)box->is_checked());
+    } else {
+      int rate=(selected-10000)/100,pos=(selected-10000)%100;
+      if(rate==0){t->tax_scrollbar_obj.set_pos(pos);taxrate_on_tax_scroll(pos);}
+      else if(rate==1){t->sci_scrollbar.set_pos(pos);taxrate_on_science_scroll(pos);}
+      else if(rate==2){t->lux_scrollbar.set_pos(pos);taxrate_on_lux_scroll(pos);}
+    }
+  } else if(selected<32) {
+    Control *c=switch_window_control(w,selected);
+    if(c && c->ctrl_type==6 && ((Button *)c)->is_enabled) {
+      // (as clicked: the window's own callback; an advisor's Close finds
+      // its window as the active one, which the advisor window left open
+      // beside the map may not be: closed here as that callback would)
+      PictureWindow *pw=(PictureWindow *)((i8 *)&advisor_state.window);
+      if(kind==SWITCH_WINDOW_REPORT && ((Button *)c)->on_click==(CtrlNotifyFn)advisor_on_close_clicked) {
+        if(pw->frame_style==0)pw->close();
+        else ((ModalMenuWindow *)&pw->window)->end_modal_loop();
+      } else ((Button *)c)->fire_callback((i32)c->ctrl_id);
+    }
+  }
+}
 #endif
 
 u32 Dialog::run_modal(char *out_text,int timeout_secs)

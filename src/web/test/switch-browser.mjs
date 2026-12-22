@@ -55,7 +55,7 @@ try{
  };
  await send('Page.enable');
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:false}));localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}))"});
- await send('Page.navigate',{url:url+'?switch=1'});
+ await send('Page.navigate',{url:url+'?switch=1&switchtest=1'});
  await wait('window.civ2Start && document.querySelector("#switch-choices button")');
  await fit();await shot('launch');
  await select(/Interactive tutorial/i);
@@ -394,7 +394,8 @@ try{
      ' && window.civ2SwitchMoved.x==='+candidate.tile.x+
      ' && window.civ2SwitchMoved.y==='+candidate.tile.y;
    for(let retry=0;retry<8;retry++){
-     await wait('('+completed+') || !!window.civ2SwitchDialog || (window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+')',15000);
+     // (a move that ends the turn reports after the other civilizations' turns)
+     await wait('('+completed+') || !!window.civ2SwitchDialog || (window.civ2SwitchState?.phase==="unit-input" && window.civ2SwitchState.unit.id==='+start.unit.id+')',120000);
      if(await evaluate(completed)){moved=true;break;}
      const dialog=await evaluate('window.civ2SwitchDialog');
      if(dialog){
@@ -587,6 +588,113 @@ try{
  await settleGameplay('window.civ2SwitchResearch?.some(a=>a.advance==='+advance.advance+' && a.current)');
  console.log('Verified research change:',advance);
  await openChoice(/^Back$/);
+ // CVP6: the game's own report windows read through the panel, and the tax rates
+ {
+   const esc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+   const closeWindow=async()=>{
+     console.log('Window controls:',JSON.stringify(await evaluate('window.civ2SwitchWindow.controls')));
+     const buttons=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.kind===6&&c.enabled).map(c=>c.label.replace(/&/g,""))');
+     const close=buttons.find(b=>/^(close|ok|done)$/i.test(b))||buttons.at(-1);
+     assert.ok(close,'No button to close the window');
+     await openChoice(new RegExp('^'+esc(close)+'$'));
+     await wait('!window.civ2SwitchWindow',30000);
+     await settleGameplay(ready);
+   };
+   await openChoice(/^Advisors$/);
+   await openChoice(/^City Status/i);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole report")',30000);
+   const report=await labels();
+   console.log('City Status report:',JSON.stringify(report.slice(0,10)));
+   // (the whole report: its lines run on over the panel's pages)
+   const reportText=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" | ")');
+   console.log('City Status text:',reportText.slice(0,400));
+   assert.ok(reportText.includes(city.name),'City Status does not name '+city.name);
+   await fit();await shot('report-city-status');
+   await closeWindow();
+   await openChoice(/^Back to management$/);
+   await openChoice(/^Kingdom$/);
+   await openChoice(/^Tax Rate/i);
+   await wait('window.civ2SwitchWindow?.kind===2 && !!window.civ2SwitchWindow.rates && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read rates")',30000);
+   const r0=await evaluate('window.civ2SwitchWindow.rates');
+   const up=r0.tax<r0.max, want=up?r0.tax+1:r0.tax-1;
+   await fit();await shot('tax-rates');
+   await openChoice(new RegExp('^Tax '+r0.tax*10+'%.* — '+(up?'raise':'lower')+' to '+want*10+'%$'));
+   await wait('window.civ2SwitchWindow?.rates?.tax==='+want+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent.startsWith("Tax '+want*10+'%"))',30000);
+   const r1=await evaluate('window.civ2SwitchWindow.rates');
+   await closeWindow();
+   await settleGameplay('window.civ2SwitchEmpire?.taxRate==='+want*10,60000);
+   console.log('Tax rate set by switch:',JSON.stringify(r0),'→',JSON.stringify(r1));
+   // CVP6 part 2: the throne room looked at from Kingdom; then, on this test
+   // page only, two improvements earned: the same section chosen by switch
+   // both times, so the second offers it one level up
+   const throneShown=stage=>'window.civ2SwitchWindow?.kind===3 && window.civ2SwitchWindow.report==='+stage+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read message")';
+   const throneDone=async()=>{await openChoice(/^Continue$/);await wait('!window.civ2SwitchWindow || window.civ2SwitchWindow.kind!==3 || window.civ2SwitchWindow.report===1',30000);};
+   await openChoice(/throne room/i);
+   await wait(throneShown(3),60000);
+   await fit();await shot('throne-room-view');
+   await throneDone();
+   await settleGameplay(ready);
+   let piece='',next='';
+   for(let round=0;round<2;round++){
+     assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,26)'),'Throne improvement refused');
+     await wait(throneShown(0),60000);
+     const message=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" ")');
+     await throneDone();
+     await wait(throneShown(1),60000);
+     const pieces=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.enabled&&c.label!=="Continue").map(c=>c.label)');
+     console.log('Throne room choice:',message.slice(0,160),JSON.stringify(pieces));
+     // (a new room has some sections at level 1 already: the next offer is one level up)
+     if(!round){
+       piece=pieces[0].split(' (')[0];
+       const to=+(pieces[0].match(/level (\d) of 4\)$/)?.[1]||pieces[0].match(/ to (\d) of 4\)$/)?.[1]);
+       next=piece+' (level '+to+' to '+(to+1)+' of 4)';
+       await fit();await shot('throne-room-choice');
+     }
+     else assert.ok(pieces.includes(next),'Throne section not raised: '+next+' '+JSON.stringify(pieces));
+     await openChoice(new RegExp('^'+esc(piece)+' \\('));
+     await wait(throneShown(2),60000);
+     await throneDone();
+     await wait('!window.civ2SwitchWindow',30000);
+     await settleGameplay(ready);
+   }
+   console.log('Throne room by switch: '+piece+' raised twice, offered next as '+next);
+   // The Civilopedia: Advances, an entry's page, its description, Back, Close
+   await openChoice(/^Back to management$/);
+   await openChoice(/^Civilopedia$/);
+   const pediaMenu=await labels();
+   console.log('Civilopedia menu:',JSON.stringify(pediaMenu));
+   await openChoice(/advances/i);
+   const pediaAt=page=>'window.civ2SwitchWindow?.kind===4 && window.civ2SwitchWindow.report%10==='+page;
+   await wait(pediaAt(0)+' && window.civ2SwitchWindow.controls.some(c=>c.kind===9)',30000);
+   const entries=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.kind===9).map(c=>c.label)');
+   console.log('Civilopedia advances:',entries.length,JSON.stringify(entries.slice(0,5)));
+   assert.ok(entries.length>20,'Too few advances listed');
+   const entry=entries[0];
+   await openChoice(new RegExp('^'+esc(entry)+'$'));
+   await wait(pediaAt(1)+' && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
+   const page=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" | ")');
+   console.log('Civilopedia entry:',page.slice(0,300));
+   assert.ok(page.includes(entry),'Entry page does not name '+entry);
+   await fit();await shot('civilopedia-entry');
+   await openChoice(/^Description$/);
+   await wait(pediaAt(2)+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read description")',30000);
+   const description=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text)');
+   console.log('Civilopedia description:',description.length,'paragraphs:',JSON.stringify(description.slice(0,2)).slice(0,300));
+   assert.ok(description.length>1,'No description read');
+   await openChoice(/^Back$/);
+   await wait(pediaAt(1)+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
+   await openChoice(/^Close$/);
+   await wait('!window.civ2SwitchWindow',30000);
+   await settleGameplay(ready);
+   console.log('Civilopedia read by switch: '+entry);
+   await openChoice(/^Back to management$/);
+   await openChoice(/^World reports$/);
+   await openChoice(/^Demographics/i);
+   await wait('window.civ2SwitchWindow?.kind===1 && window.civ2SwitchWindow.texts.length>0 && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole report")',30000);
+   console.log('Demographics report:',JSON.stringify((await labels()).slice(0,8)));
+   await closeWindow();
+   await openChoice(/^Back to management$/);
+ }
  await openChoice(/^Back to command council$/);
  await settleGameplay(ready);
  // Then the remaining units' turns: End turn now when a unit still has

@@ -190,12 +190,21 @@ extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_e
 void host_switch_menu_end(void);
 // The items the panel offers: those that act at once or open a dialog the
 // panel mirrors (Game, Graphic and City Report options: checkbox dialogs).
-// The rest wait for their own phase: Go To and paradrop (map targets), the
-// Kingdom, Advisors and World windows, Build City (its name field), the
+// The rest: the High Council, Chat with Kings, the casualty timeline and
+// the throne room (windows of their own), Build City (its name field), the
 // cheat menu and the editors.
 static bool switch_menu_offered(int cmd) {
   switch (cmd) {
   case CMD_GAME_OPTIONS: case CMD_GRAPHIC_OPTIONS: case CMD_CITY_REPORT_OPTIONS:
+  // (Kingdom: the tax rates window and the government's dialogs; the
+  // advisors and World reports: the report windows the panel reads)
+  case CMD_TAX_RATE: case CMD_THRONE_ROOM: case CMD_FIND_CITY: case CMD_REVOLUTION: case CMD_ACTIVATE_UNIT:
+  case CMD_CITY_STATUS: case CMD_DEFENSE_MINISTER: case CMD_FOREIGN_MINISTER: case CMD_ATTITUDE_ADVISOR:
+  case CMD_TRADE_ADVISOR: case CMD_SCIENCE_ADVISOR:
+  case CMD_WONDERS: case CMD_TOP_CITIES: case CMD_SCORE: case CMD_DEMOGRAPHICS: case CMD_SPACESHIPS:
+  // (the Civilopedia: its window, read by the panel)
+  case CMD_PEDIA_ADVANCES: case CMD_PEDIA_IMPROVEMENTS: case CMD_PEDIA_WONDERS: case CMD_PEDIA_UNITS:
+  case CMD_PEDIA_GOVERNMENTS: case CMD_PEDIA_TERRAIN: case CMD_PEDIA_CONCEPTS:
   case CMD_BUILD_ROAD: case CMD_BUILD_IRRIGATION: case CMD_BUILD_MINES: case CMD_TRANSFORM:
   case CMD_BUILD_AIRBASE: case CMD_BUILD_FORTRESS: case CMD_AUTOMATE: case CMD_CLEAN_POLLUTION:
   case CMD_PILLAGE: case CMD_UNLOAD: case CMD_HOME_CITY: case CMD_FORTIFY: case CMD_SLEEP:
@@ -361,6 +370,7 @@ static int switch_city_open(void) {
       cities[slot].owner != *(i8 *)&human_civ) return -1;
   return slot;
 }
+void switch_poll_reports(void);
 static void switch_city_window_publish(void) {
   static u32 published = 1;
   int slot = switch_city_open(), owner = *(i8 *)&human_civ;
@@ -476,6 +486,15 @@ static bool switch_city_run(int cmd) {
   return false;
 }
 static bool switch_command_run(int phase);
+// The throne room as if an improvement had been earned: for the tests only
+// (the host takes it only on a test page). To look at the room, Kingdom's
+// own Throne Room.
+static bool switch_throne(int cmd) {
+  if (game.multiplayer != 0 || cmd != 26) return false;
+  switch_state(0);
+  throneroom_show_upgrade(*(i8 *)&human_civ);
+  return true;
+}
 static bool switch_command(int phase) {
   switch_taken = 0; switch_reason = SWITCH_REFUSED;
   bool done = switch_command_run(phase);
@@ -494,6 +513,7 @@ static bool switch_command_run(int phase) {
     if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
     if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
     if(cmd==14 || cmd==15) return switch_save(cmd);
+    if(cmd==26) return switch_throne(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
     // End the human turn as well as the input wait. Clearing the blink
@@ -531,6 +551,7 @@ static bool switch_command_run(int phase) {
     switch_state(1);
     return true;
   }
+  if (cmd == 26) return switch_throne(cmd);
   // Unit orders still need movement left; browsing, saving and economy do not.
   if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   if(cmd==14 || cmd==15) return switch_save(cmd);
@@ -598,6 +619,7 @@ static void switch_state(int phase) {
     switch_menu_publish();
     switch_targets_publish(slot);
     switch_city_window_publish();
+    switch_poll_reports();
     // Describe the unit's neighborhood (movement and the terrain grid need it)
     // and, while browsing elsewhere, the focused neighborhood too. Knowledge
     // remains fog-limited; a tile in both is published twice with equal data.
@@ -621,7 +643,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); switch_city_window_publish(); }
+    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); switch_city_window_publish(); switch_poll_reports(); }
   }
 }
 #else

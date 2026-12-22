@@ -3813,6 +3813,10 @@ uint ThroneRoomWindow::create_windows()
   return (uint)(found != 0);
 }
 
+/* (port) the stage of the throne room, for the switch panel: 0 its
+   announcement, 1 the choice of a piece, 2 the room as rebuilt, 3 a look */
+int switch_throne_stage;
+
 /* 0044d296 auto */
 void ThroneRoomWindow::run_upgrade()
 
@@ -3849,6 +3853,7 @@ void ThroneRoomWindow::run_upgrade()
     }
     draw_click_prompt();
     choosing_item = 0;
+    switch_throne_stage = 0;
     handle_show_raise();
     win_dispatch_all_paints();
     set_palette(&palette);
@@ -3884,6 +3889,7 @@ void ThroneRoomWindow::run_upgrade()
       }
       draw_click_prompt();
       choosing_item = 1;
+      switch_throne_stage = 1;
       SetRect(&rect,0,0,0x280,0x1e0);
       gfx_dissolve_blit(&throne_surface_wnd,&rect,8,4);
       throne_surface_wnd.wnd_blit_surface();
@@ -3919,6 +3925,7 @@ void ThroneRoomWindow::run_upgrade()
         draw_click_prompt();
         throne_surface_wnd.wnd_blit_surface();
         choosing_item = 0;
+        switch_throne_stage = 2;
         throne_surface_wnd.window.set_capture();
         if (2 < game.multiplayer) {
           throne_surface_wnd.window.set_modal_idle_callback(net_modal_idle_poll);
@@ -3947,6 +3954,7 @@ void ThroneRoomWindow::run_view()
   if ((ok != 0) && (ok = render(), ok != 0)) {
     draw_click_prompt();
     choosing_item = 0;
+    switch_throne_stage = 3;
     handle_show_raise();
     win_dispatch_all_paints();
     set_palette(&palette);

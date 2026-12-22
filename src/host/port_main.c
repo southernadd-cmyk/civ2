@@ -209,6 +209,14 @@ void HOST(switch_city_tile)(Host *h,u32 index,u32 x,u32 y,u32 terrain,u32 worked
 { (void)h;(void)index;(void)x;(void)y;(void)terrain;(void)worked;(void)blocked;(void)food;(void)shields;(void)trade; }
 void HOST(switch_city_item)(Host *h,u32 kind,u32 id,u32 name,u32 a,u32 b,u32 c) { (void)h;(void)kind;(void)id;(void)name;(void)a;(void)b;(void)c; }
 void HOST(switch_city_window_end)(Host *h) { (void)h; }
+void HOST(switch_window_begin)(Host *h,u32 kind,u32 report) { (void)h;(void)kind;(void)report; }
+void HOST(switch_window_text)(Host *h,u32 x,u32 y,u32 text) { (void)h;(void)x;(void)y;(void)text; }
+void HOST(switch_window_button)(Host *h,u32 index,u32 kind,u32 label,u32 enabled,u32 pos,u32 lo,u32 hi)
+{ (void)h;(void)index;(void)kind;(void)label;(void)enabled;(void)pos;(void)lo;(void)hi; }
+void HOST(switch_window_rates)(Host *h,u32 tax,u32 sci,u32 lux,u32 max,u32 locks,u32 tt,u32 ts,u32 up)
+{ (void)h;(void)tax;(void)sci;(void)lux;(void)max;(void)locks;(void)tt;(void)ts;(void)up; }
+void HOST(switch_window_end)(Host *h) { (void)h; }
+u32 HOST(switch_window_poll)(Host *h) { (void)h; return (u32)-1; }
 void HOST(switch_note_line)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_empire)(Host *h,u32 name,u32 government,u32 year,u32 gold,
  u32 city_count,u32 population,u32 units_count,u32 military,u32 attack,u32 defense,
