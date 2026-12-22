@@ -18,6 +18,8 @@ try{
  const wait=async(expression,ms=15000)=>{
    const end=Date.now()+ms;
    while(Date.now()<end){if(await evaluate(expression).catch(()=>false))return;await sleep(150);}
+   // (what the game showed at that moment: a window the panel does not mirror, a stalled game)
+   try{writeFileSync(join(out,'timeout-'+Date.now()+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));}catch{}
    throw Error('Timed out: '+expression+'; state '+JSON.stringify(await evaluate('({status:document.querySelector("#switch-status")?.textContent, page:document.getElementById("status")?.textContent, errors:window.__swErrors, choices:[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent),dialog:window.civ2SwitchDialog,state:window.civ2SwitchState})').catch(()=>null)));
  };
  // (the page's errors, shown when a wait times out: a game that stopped says why)
