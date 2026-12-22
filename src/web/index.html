@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenCiv2</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+// The switch edition's shared scanner (src/web/switch.js), fetched at once,
+// in parallel and ahead of the game's own downloads, run in order
+if (new URLSearchParams(location.search).get('switch') === '1')
+    window.civ2SharedReady = Promise.all(['platform', 'scan-status-badge', 'choice-scan', 'choice-scan-adapter',
+        'scan-manager', 'voice-manager'].map(name => new Promise((ok, fail) => {
+        const e = document.createElement('script');
+        e.src = 'shared/' + name + '.js';
+        e.async = false;
+        e.fetchPriority = 'high';
+        e.onload = ok;
+        e.onerror = () => fail(Error(e.src));
+        document.head.append(e);
+    })));
+</script>
 <style>
   /* the game's look, drawn here (none of the game's own files: the page comes before them):
      the main menu's brown desktop, its dialogs' grey marble in a bevelled frame, Times */
