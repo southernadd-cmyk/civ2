@@ -900,6 +900,11 @@ try{
  await openChoice(/^Load game and replace current session$/);
  await wait('window.civ2SwitchDialog?.choices.some(c=>!c.label.startsWith("[") && c.label.toLowerCase().replace(/\\.sav$/,"") === '+JSON.stringify(filename.toLowerCase().replace(/\.sav$/,""))+')',30000);
  const loadDialog=await evaluate('window.civ2SwitchDialog');
+ // (the saves first, then the folders)
+ const isFolder=loadDialog.choices.map(c=>c.label.startsWith('['));
+ console.log('Load list:',JSON.stringify(loadDialog.choices.map(c=>c.label)));
+ assert.ok(isFolder.includes(true)&&!isFolder[0]&&isFolder.lastIndexOf(true)-isFolder.indexOf(true)+1===isFolder.filter(Boolean).length&&
+   loadDialog.choices.slice(isFolder.lastIndexOf(true)+1).every(c=>c.label==='Cancel'),'Saves are not listed before folders');
  const loadLabel=loadDialog.choices.find(c=>!c.label.startsWith('[')&&c.label.toLowerCase().replace(/\.sav$/,'')===filename.toLowerCase().replace(/\.sav$/,'')).label;
  await fit();await shot('load-picker');
  await nativeChoice(loadDialog,loadLabel);
