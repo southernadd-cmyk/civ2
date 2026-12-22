@@ -298,11 +298,18 @@ try{
  }
  // Locate a settler capable of founding a city using the ordinary Wait
  // command; never alter engine state directly or inject commands.
- for(let i=0;i<8;i++){
-   if(await evaluate('window.civ2SwitchCanFound'))break;
-   await openUnitOrders();
-   await chooseAcrossPages(/^Wait for later$/);
-   await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
+ // (other units are skipped, not waited: a village can give the moved
+ // settler's tile a unit of its own, e.g. mercenaries, and Wait would keep
+ // returning to it; with every unit done, the turn ends and the search goes on)
+ for(let i=0;i<16;i++){
+   if(await evaluate('window.civ2SwitchCanFound && window.civ2SwitchState?.phase==="unit-input"'))break;
+   if((await state())?.phase==='player-input'){
+     await chooseAcrossPages(/^End turn$/);
+   }else{
+     await openUnitOrders();
+     await chooseAcrossPages(/^Skip unit turn$/);
+   }
+   await settleGameplay('["unit-input","player-input"].includes(window.civ2SwitchState?.phase) && !window.civ2SwitchDialog',120000);
  }
  assert.ok(await evaluate('window.civ2SwitchCanFound'),'No eligible active settler');
  const beforeCities=await evaluate('window.civ2SwitchCities');
