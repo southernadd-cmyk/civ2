@@ -3973,7 +3973,14 @@ static void switch_window_controls(Wnd *w) {
       // (the label as the button was made with it; its own enabled state)
       char label[128]={0};
       GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
-      if(!label[0])strcpy(label,((Button *)c)->on_click==(CtrlNotifyFn)advisor_on_close_clicked?"Close":"");
+      // (the game draws a button's label as a picture, so the known ones
+      // are named by what they do, and any other by its place)
+      if(!label[0]) {
+        CtrlNotifyFn fn=((Button *)c)->on_click;
+        if(fn==(CtrlNotifyFn)advisor_on_close_clicked)strcpy(label,"Close");
+        else if(fn==(CtrlNotifyFn)taxrate_on_ok_clicked)strcpy(label,"OK");
+        else snprintf(label,sizeof label,"Button %d",index+1);
+      }
       host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
     } else if(c->ctrl_type==8) {
       int lo=0,hi=0;
