@@ -516,6 +516,30 @@ static bool switch_throne(int cmd) {
       }
     return false;
   }
+  // (29 to 31: the end of the game as another nation reaches Alpha Centauri,
+  // as the last rival is destroyed, and a wonder's film)
+  if (cmd == 29) {
+    switch_state(0);
+    endgame_spaceship_arrival(-civ);
+    return true;
+  }
+  if (cmd == 30) {
+    static u8 kept[sizeof destroyed_civs];
+    memcpy(kept,&destroyed_civs,sizeof destroyed_civs);
+    destroyed_civs.killers[0] = (i8)civ;
+    destroyed_civs.turns[0] = game.turn;
+    destroyed_civs.portraits[0] = 1;
+    snprintf((char *)destroyed_civs.names[0],sizeof destroyed_civs.names[0],"Babylonians");
+    switch_state(0);
+    destroyed_civs_show(civ);
+    memcpy(&destroyed_civs,kept,sizeof destroyed_civs);
+    return true;
+  }
+  if (cmd == 31) {
+    switch_state(0);
+    wonder_show_movie(0);
+    return true;
+  }
   if (cmd != 26) return false;
   switch_state(0);
   throneroom_show_upgrade(*(i8 *)&human_civ);
@@ -539,7 +563,7 @@ static bool switch_command_run(int phase) {
     if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
     if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
     if(cmd==14 || cmd==15) return switch_save(cmd);
-    if(cmd>=26 && cmd<=28) return switch_throne(cmd);
+    if(cmd>=26 && cmd<=31) return switch_throne(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
     // End the human turn as well as the input wait. Clearing the blink
@@ -577,7 +601,7 @@ static bool switch_command_run(int phase) {
     switch_state(1);
     return true;
   }
-  if (cmd >= 26 && cmd <= 28) return switch_throne(cmd);
+  if (cmd >= 26 && cmd <= 31) return switch_throne(cmd);
   // Unit orders still need movement left; browsing, saving and economy do not.
   if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   if(cmd==14 || cmd==15) return switch_save(cmd);

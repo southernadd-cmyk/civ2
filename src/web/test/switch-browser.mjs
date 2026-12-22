@@ -717,12 +717,49 @@ try{
    await wait('('+shown(6)+') || (window.civ2SwitchResult?.serial||0)>'+viewed,60000);
    if(await evaluate(shown(6))){
      await fit();await shot('city-view');
+    const title=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" ")');
+    console.log('City view says:',title);
+    assert.match(title,/^\S.*: .*\d/,'The city view does not say its city and year');
      await openChoice(/^Continue$/);
      await wait('!window.civ2SwitchWindow',30000);
      console.log('City view left by switch');
    }else console.log('City view: not shown (no pictures for it)');
    await settleGameplay(ready);
-   // The Civilopedia: Advances, an entry's page, its description, Back, Close
+   // The words of the end of the game and of a wonder's film: each caption
+  // waits for Continue, is read again on request, and is what the panel says
+  for(const [command,name,least,words] of [[29,'Another nation reaches Alpha Centauri',5,/Alpha.*CIVILIZATION/s],
+      [30,'The last rival destroyed',2,/Babylonians.*rules the whole planet/s],[31,"A wonder's film",1,/Pyramids/]]){
+    // (the films come in the background after the start: the game has none until then)
+    if(command===31)await wait('!!window.civ2OwnWonders',60000);
+    assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,'+command+')'),name+' refused');
+    const before=await evaluate('window.civ2SwitchResult?.serial||0'), said=[];
+    for(let i=0;i<12;i++){
+      await wait('('+shown(6)+') || (window.civ2SwitchResult?.serial||0)>'+before,60000);
+      if(!await evaluate(shown(6)))break;
+      const serial=await evaluate('window.civ2SwitchWindow.serial');
+      const text=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text.replace(/\\s+/g," ").trim()).join(" ")');
+      if(text)said.push(text);
+      if(i===0){
+        await fit();await shot('scene-'+command);
+        // (its window whole beside the panel, not behind it)
+        const place=await evaluate('(()=>{const p=window.civ2SwitchWindow.place,v=window.civ2SwitchView,c=document.getElementById("screen").getBoundingClientRect(),a=document.getElementById("screen").parentElement.getBoundingClientRect();if(!p)return null;const k=c.width/v.screenW;return {l:c.left+p.x*k-a.left,r:a.right-(c.left+(p.x+p.w)*k),t:c.top+p.y*k-a.top,b:a.bottom-(c.top+(p.y+p.h)*k)};})()');
+        assert.ok(place&&Object.values(place).every(n=>n>=-2),name+': window not whole '+JSON.stringify(place));
+        if(text){
+          // (a caption stays: longer than the game's own six seconds)
+          await new Promise(r=>setTimeout(r,command===29?8000:0));
+          assert.equal(await evaluate('window.civ2SwitchWindow?.serial'),serial,name+': the caption did not wait');
+          await openChoice(/^Read again$/);
+        }
+      }
+      await openChoice(/^Continue$/);
+      await wait('window.civ2SwitchWindow?.serial!=='+serial,30000);
+    }
+    console.log(name+':',JSON.stringify(said));
+    assert.ok(said.length>=least,name+': '+said.length+' captions');
+    if(said.length)assert.match(said.join(' '),words,name);
+    await settleGameplay(ready+' && !window.civ2SwitchWindow',60000);
+  }
+  // The Civilopedia: Advances, an entry's page, its description, Back, Close
    await openChoice(/^Back to management$/);
    await openChoice(/^Civilopedia$/);
    const pediaMenu=await labels();

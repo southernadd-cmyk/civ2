@@ -216,7 +216,8 @@ export async function runGame(opts) {
     // (the switch edition: the game has the page beside its panel, and shows
     // only the main map, switchCrop)
     const cropped = new URLSearchParams(window.location.search).get('switch') === '1';
-    let mapView = null;
+    // (or, while a game window is open beside the panel, that window whole)
+    let mapView = null, windowView = null;
     const area = () => {
         const box = cropped && canvas.parentElement;
         return box && box.clientWidth > 0 && box.clientHeight > 0
@@ -230,12 +231,12 @@ export async function runGame(opts) {
     const fit = () => {
         if (cropped) {
             const [aw, ah] = area();
-            const c = switchCrop(aw, ah, screenW, screenH, mapView);
+            const c = switchCrop(aw, ah, screenW, screenH, windowView || mapView);
             const box = canvas.parentElement;
             if (box)
                 box.style.overflow = 'hidden';
             // (the desktop around the map hidden)
-            const v = mapView, k = c.scale;
+            const v = windowView || mapView, k = c.scale;
             const clip = v ? `inset(${v.y * k}px ${(screenW - v.x - v.w) * k}px ${(screenH - v.y - v.h) * k}px ${v.x * k}px)` : '';
             Object.assign(canvas.style, {position: 'absolute', left: c.left + 'px', top: c.top + 'px',
                                          width: (screenW * k) + 'px', height: (screenH * k) + 'px', clipPath: clip});
@@ -687,8 +688,8 @@ export async function runGame(opts) {
                         if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
                     }
                 } else if (command===14 || command===15) { if(!phase)return false; }
-                // (a throne room improvement earned, a spaceship, the city view: on a test page only)
-                else if (command>=26 && command<=28) { if(!phase||!/[?&]switchtest=1\b/.test(location.search))return false; }
+                // (a throne room improvement earned, a spaceship, the city view, the ends of the game, a film: on a test page only)
+                else if (command>=26 && command<=31) { if(!phase||!/[?&]switchtest=1\b/.test(location.search))return false; }
                 else if (command>=16 && command<=24) { if(phase!==1)return false; }
                 else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};
@@ -751,6 +752,12 @@ export async function runGame(opts) {
         host_switch_leader: name=>{if(switchEnabled)switchLeader=cstr(name);},
         host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
+        // (where it is on the game's screen, the part off it left out)
+        host_switch_window_place: (x, y, w, h) => {
+            const l = Math.max(0, x), t = Math.max(0, y), r = Math.min(screenW, x + w), b = Math.min(screenH, y + h);
+            if (switchWindowBuild && r - l > 40 && b - t > 40) switchWindowBuild.place = Object.freeze({x: l, y: t, w: r - l, h: b - t});
+        },
+        host_switch_enabled: () => (switchEnabled ? 1 : 0),
         host_switch_window_begin: (kind, report) => {
             if (!switchEnabled) return;
             switchWindowBuild = kind ? {kind, report, texts: [], controls: [], rates: null} : null;
@@ -771,6 +778,11 @@ export async function runGame(opts) {
             const w = switchWindowBuild;
             switchWindow = w ? Object.freeze({...w, serial: ++switchWindowSerial, texts: Object.freeze(w.texts), controls: Object.freeze(w.controls)}) : null;
             switchWindowBuild = null;
+            const place = switchWindow && switchWindow.place;
+            if (String(place && Object.values(place)) !== String(windowView && Object.values(windowView))) {
+                windowView = place || null;
+                if (cropped) fit();
+            }
         },
         host_switch_window_poll: () => { const p = switchWindowPending; switchWindowPending = -1; return p; },
         host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
