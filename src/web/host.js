@@ -687,8 +687,8 @@ export async function runGame(opts) {
                         if(!switchCities.some(c=>c.slot===city&&c.id===cityId)||!switchProduction.some(p=>p.city===city&&p.item===item))return false;
                     }
                 } else if (command===14 || command===15) { if(!phase)return false; }
-                // (a throne room improvement earned: on a test page only)
-                else if (command===26) { if(!phase||!/[?&]switchtest=1\b/.test(location.search))return false; }
+                // (a throne room improvement earned, a spaceship, the city view: on a test page only)
+                else if (command>=26 && command<=28) { if(!phase||!/[?&]switchtest=1\b/.test(location.search))return false; }
                 else if (command>=16 && command<=24) { if(phase!==1)return false; }
                 else if (phase === 1 ? command < 1 || (command > 11 && command !== 13) || (command === 13 && !switchFound) : phase !== 2 || command !== 12) return false;
                 switchPending = {phase,turn:s.turn,slot:u?.slot??-1,id:u?.id??0,x:u?.x??-1,y:u?.y??-1,command,cityId};

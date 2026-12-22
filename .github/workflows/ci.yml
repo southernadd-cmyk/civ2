@@ -196,6 +196,17 @@ jobs:
         run: tools/toolchain/node/bin/node src/web/test/start.mjs
       - name: Switch edition keyboard-only browser acceptance
         run: tools/toolchain/node/bin/node src/web/test/switch-browser.mjs
+      # (Phase 8: played for many turns by switch only, wandering through every
+      # menu: a desktop window, a phone upright with speech, automatic
+      # scanning, and a frame as in the hub; the runs side by side)
+      - name: Switch edition soak (switch-soak.mjs)
+        run: |
+          soak() { tools/toolchain/node/bin/node src/web/test/switch-soak.mjs "$@"; }
+          soak --seed=1 --seconds=90 --min-turns=3 & a=$!
+          soak --seed=2 --seconds=90 --size=390x844 --speech --min-turns=2 & b=$!
+          soak --seed=3 --seconds=90 --auto --min-turns=0 & c=$!
+          soak --seed=4 --seconds=90 --size=800x480 --iframe --min-turns=2 & d=$!
+          bad=0; for p in $a $b $c $d; do wait $p || bad=1; done; exit $bad
       - name: The smoke test and HD graphics (smoke.mjs, hd.mjs; they skip without the game)
         run: |
           tools/toolchain/node/bin/node src/web/test/smoke.mjs

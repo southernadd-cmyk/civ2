@@ -6,11 +6,11 @@
 import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {readFileSync, writeFileSync, openSync, writeSync, closeSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync, statfsSync} from 'node:fs';
-import {join, relative, extname, dirname} from 'node:path';
+import {join, relative, extname, dirname, resolve as absolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const WEB = process.env.CIV2_WEB || join(ROOT, 'build', 'web');
+export const WEB = absolute(process.env.CIV2_WEB || join(ROOT, 'build', 'web'));
 const CHROME = process.env.CHROME || join(ROOT, 'tools', 'toolchain', 'chrome-headless-shell', 'chrome-headless-shell');
 
 // ---- a stored (uncompressed) .zip of the game's folder ----

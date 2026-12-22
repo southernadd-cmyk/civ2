@@ -686,6 +686,42 @@ try{
      await settleGameplay(ready);
    }
    console.log('Throne room by switch: '+piece+' raised twice, offered next as '+next);
+   // CVP8: the spaceship (a ready one, on this test page only): its status
+   // read, Launch declined, then launched and the flight closed; and the city
+   // view, one of the windows with nothing but Continue
+   const shown=kind=>'window.civ2SwitchWindow?.kind==='+kind+' && [...document.querySelectorAll("#switch-choices button")].some(b=>/^(Close|Continue)$/.test(b.textContent))';
+   assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,27)'),'Spaceship refused');
+   const answered=await evaluate('window.civ2SwitchResult?.serial||0');
+   await wait('('+shown(5)+') || (window.civ2SwitchResult?.serial||0)>'+answered,60000);
+   assert.ok(await evaluate(shown(5)),'The spaceship window did not open');
+   console.log('Spaceship:',JSON.stringify(await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text)')));
+   await fit();await shot('spaceship');
+   await openChoice(/^Launch$/);
+   await openChoice(/^Cancel$/);
+   await openChoice(/^Launch$/);
+   await openChoice(/^Confirm: Launch the spaceship$/);
+   for(let i=0;i<4;i++){
+     // (a film of the launch where the game has one, then the flight)
+     await wait('('+shown(5)+' && !window.civ2SwitchWindow.controls.some(c=>c.index===1)) || ('+shown(6)+') || !!window.civ2SwitchDialog || ('+ready+' && !window.civ2SwitchWindow)',60000);
+     if(await evaluate('!!window.civ2SwitchDialog')){await settleGameplay('!window.civ2SwitchDialog',60000);continue;}
+     if(await evaluate('!window.civ2SwitchWindow'))break;
+     const serial=await evaluate('window.civ2SwitchWindow.serial');
+     console.log('After the launch: window kind',await evaluate('window.civ2SwitchWindow.kind'));
+     await shot('spaceship-launched-'+i);
+     await openChoice(/^(Close|Continue)$/);
+     await wait('window.civ2SwitchWindow?.serial!=='+serial,30000);
+   }
+   await settleGameplay(ready+' && !window.civ2SwitchWindow',60000);
+   assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,28)'),'City view refused');
+   const viewed=await evaluate('window.civ2SwitchResult?.serial||0');
+   await wait('('+shown(6)+') || (window.civ2SwitchResult?.serial||0)>'+viewed,60000);
+   if(await evaluate(shown(6))){
+     await fit();await shot('city-view');
+     await openChoice(/^Continue$/);
+     await wait('!window.civ2SwitchWindow',30000);
+     console.log('City view left by switch');
+   }else console.log('City view: not shown (no pictures for it)');
+   await settleGameplay(ready);
    // The Civilopedia: Advances, an entry's page, its description, Back, Close
    await openChoice(/^Back to management$/);
    await openChoice(/^Civilopedia$/);
