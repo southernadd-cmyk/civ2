@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -63,4 +63,15 @@ assert.equal(SHARED_MODULES.at(-1),'voice-manager');
   assert.equal(menuEnabled(items,MENU_END_TURN),true);
   assert.equal(menuEnabled(items,0x412),false);
 }
+// The name picker: capitals at the start of each word, the field's length kept
+assert.equal([...'ada lovelace-byron'].reduce((t,c)=>typeLetter(t,c),''),'Ada Lovelace-Byron');
+assert.equal(typeLetter('Abc','d',3),'Abc');
+assert.equal(letterGroupLabel(LETTER_GROUPS.at(-1)),"Y Z Space Hyphen Apostrophe");
+assert.equal(LETTER_GROUPS.join('').replace(/[ '-]/g,'').length,26);
+// Dialog choices: a checkbox's state; Accept with the names typed
+assert.equal(dialogChoiceLabel({index:3,label:'Music',checked:false}),'Music: Off');
+const edits=[{initial:'Caesar'}];
+assert.equal(dialogChoiceLabel({index:10002,label:'Accept default values'},edits,['Caesar']),'Accept default values');
+assert.equal(dialogChoiceLabel({index:10002,label:'Accept default values'},edits,['Ada']),'Accept: Ada');
+assert.deepEqual(menuOptions([{menu:1,command:0x101,label:'Game Options',enabled:true},{menu:4,command:0x450,enabled:true}]).map(i=>i.command),[0x101]);
 console.log('Switch scanner unit tests passed');
