@@ -564,6 +564,13 @@ export async function runGame(opts) {
     // Map targets (host_switch_target*): the tiles in the main map view,
     // {paradropRange, domain, tiles:[{x, y, terrain (-1 unknown), river,
     // improvements, box: [x, y, w, h] on the game's screen, city, unit, unitOwner}]}
+    // The game's city window while open (host_switch_city_*): {slot, happy,
+    // unhappy, angry, specialists, foodSurplus, shields, waste, support, sold,
+    // disorder, tiles:[{index, x, y, terrain, worked, blocked, food, shields,
+    // trade}], specialistTypes:[1..3], buildings/wonders:[{id, name, value}],
+    // supported/present:[{id, name, orders, veteran, health}]}; slot -1 closed
+    const closedCity=Object.freeze({slot:-1,tiles:[],specialistTypes:[],buildings:[],wonders:[],supported:[],present:[]});
+    let switchCityWindow=closedCity, switchCityBuild=null;
     let switchTargets=Object.freeze({paradropRange:0,domain:0,tiles:Object.freeze([])}), switchTargetsBuild=null;
     // The menu mirror (host_switch_menu_*): the game's menu items the panel
     // offers, {menu, command, label, enabled, checked}; its label without the
@@ -614,6 +621,7 @@ export async function runGame(opts) {
         Object.defineProperty(window, 'civ2SwitchCanFound', {configurable:true,get:()=>switchFound});
         Object.defineProperty(window, 'civ2SwitchMenu', {configurable:true,get:()=>switchMenu});
         Object.defineProperty(window, 'civ2SwitchTargets', {configurable:true,get:()=>switchTargets});
+        Object.defineProperty(window, 'civ2SwitchCityWindow', {configurable:true,get:()=>switchCityWindow});
     }
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchResult', {configurable: true, get: () => switchResult});
@@ -647,7 +655,13 @@ export async function runGame(opts) {
                     !Number.isInteger(command)) return false;
                 const u = s.unit;
                 const phase = s.phase === 'unit-input' ? 1 : s.phase === 'player-input' ? 2 : 0;
-                if (command>=2000000 && command<4000000) {
+                if (command>=5000000 && command<5100000) {
+                    // (the city window: open one of the player's cities, or act in the open one)
+                    const action=Math.floor((command-5000000)/10000),arg=(command-5000000)%10000;
+                    if(!phase)return false;
+                    if(action===0){if(!switchCities.some(c=>c.slot===arg&&(cityId===undefined||c.id===cityId)))return false;}
+                    else if(switchCityWindow.slot<0||action>6)return false;
+                } else if (command>=2000000 && command<4000000) {
                     // (a map target: a known tile in view, for the active unit)
                     const rest=command%1000000,x=rest%4096,y=Math.floor(rest/4096);
                     if(phase!==1||!switchTargets.tiles.some(t=>t.x===x&&t.y===y&&t.terrain>=0))return false;
@@ -726,6 +740,29 @@ export async function runGame(opts) {
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
         host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
             if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount});
+        },
+        host_switch_city_window: (slot, happy, unhappy, angry, specialists, foodSurplus, shields, waste, support, sold, disorder) => {
+            if (!switchEnabled) return;
+            switchCityBuild = slot < 0 ? null : {slot, happy, unhappy, angry, specialists, foodSurplus, shields, waste, support,
+                sold: !!sold, disorder: !!disorder, tiles: [], specialistTypes: [], buildings: [], wonders: [], supported: [], present: []};
+        },
+        host_switch_city_tile: (index, x, y, terrain, worked, blocked, food, shields, trade) => {
+            if (switchCityBuild) switchCityBuild.tiles.push(Object.freeze({index, x, y, terrain, worked: !!worked, blocked: !!blocked, food, shields, trade}));
+        },
+        host_switch_city_item: (kind, id, name, a, b, c) => {
+            const w = switchCityBuild;
+            if (!w) return;
+            if (kind === 0) w.specialistTypes.push(a);
+            else if (kind === 1 || kind === 2) (kind === 1 ? w.buildings : w.wonders).push(Object.freeze({id, name: cstr(name), value: a}));
+            else if (kind === 3 || kind === 4) (kind === 3 ? w.supported : w.present).push(Object.freeze({id, name: cstr(name), orders: a, veteran: !!b, health: c}));
+        },
+        host_switch_city_window_end: () => {
+            if (!switchEnabled) return;
+            const w = switchCityBuild;
+            switchCityWindow = w ? Object.freeze({...w, tiles: Object.freeze(w.tiles), specialistTypes: Object.freeze(w.specialistTypes),
+                buildings: Object.freeze(w.buildings), wonders: Object.freeze(w.wonders), supported: Object.freeze(w.supported),
+                present: Object.freeze(w.present)}) : closedCity;
+            switchCityBuild = null;
         },
         host_switch_targets_begin: (paradropRange, domain) => { if (switchEnabled) switchTargetsBuild = {paradropRange, domain, tiles: []}; },
         host_switch_target: (x, y, terrain, river, improvements, sx, sy, sw, sh, city, unit, unitOwner) => {

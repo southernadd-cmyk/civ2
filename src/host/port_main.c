@@ -203,6 +203,12 @@ void HOST(switch_targets_begin)(Host *h,u32 range,u32 domain) { (void)h;(void)ra
 void HOST(switch_target)(Host *h,u32 x,u32 y,u32 terrain,u32 river,u32 improvements,u32 sx,u32 sy,u32 sw,u32 sh,u32 city,u32 unit,u32 owner)
 { (void)h;(void)x;(void)y;(void)terrain;(void)river;(void)improvements;(void)sx;(void)sy;(void)sw;(void)sh;(void)city;(void)unit;(void)owner; }
 void HOST(switch_targets_end)(Host *h) { (void)h; }
+void HOST(switch_city_window)(Host *h,u32 slot,u32 happy,u32 unhappy,u32 angry,u32 specialists,u32 food,u32 shields,u32 waste,u32 support,u32 sold,u32 disorder)
+{ (void)h;(void)slot;(void)happy;(void)unhappy;(void)angry;(void)specialists;(void)food;(void)shields;(void)waste;(void)support;(void)sold;(void)disorder; }
+void HOST(switch_city_tile)(Host *h,u32 index,u32 x,u32 y,u32 terrain,u32 worked,u32 blocked,u32 food,u32 shields,u32 trade)
+{ (void)h;(void)index;(void)x;(void)y;(void)terrain;(void)worked;(void)blocked;(void)food;(void)shields;(void)trade; }
+void HOST(switch_city_item)(Host *h,u32 kind,u32 id,u32 name,u32 a,u32 b,u32 c) { (void)h;(void)kind;(void)id;(void)name;(void)a;(void)b;(void)c; }
+void HOST(switch_city_window_end)(Host *h) { (void)h; }
 void HOST(switch_note_line)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_empire)(Host *h,u32 name,u32 government,u32 year,u32 gold,
  u32 city_count,u32 population,u32 units_count,u32 military,u32 attack,u32 defense,

@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -99,4 +99,15 @@ assert.deepEqual(tileOffset({x:79,y:10},{x:1,y:10},{width:80,flat:false}),{dx:2,
   assert.deepEqual(rows.map(r=>r.label),['Row 1 north — 1 tile, Roma','Your row — 4 tiles']);
   assert.deepEqual(rows[1].tiles.map(x=>x.x),[8,10,12,14]);
 }
+// The city window in words
+assert.equal(specialistLabel(1,0,3),'Entertainer 1 — entertainers only below size 5');
+assert.equal(specialistLabel(1,1,6),'Entertainer 2 — change to tax collector');
+assert.equal(specialistLabel(3,0,6),'Scientist 1 — change to entertainer');
+assert.equal(cityPeople({happy:1,unhappy:1,angry:0,specialists:1,disorder:false},5),'1 happy, 2 content, 1 unhappy, 1 specialist');
+assert.equal(cityPeople({happy:0,unhappy:3,angry:1,specialists:0,disorder:true},3),'0 happy, 0 content, 3 unhappy, 1 angry — civil disorder');
+assert.equal(cityTileLabel({index:3,x:12,y:10,terrain:2,food:2,shields:1,trade:0,worked:true,blocked:false},{x:10,y:10}),'1 east — Grassland: 2 food, 1 shield, 0 trade — worked');
+assert.equal(cityTileLabel({index:20,x:10,y:10,terrain:1,food:2,shields:2,trade:1},{x:10,y:10}),'City centre — Plains: 2 food, 2 shields, 1 trade');
+assert.equal(cityUnitLabel({name:'Phalanx',orders:2,veteran:true,health:50}),'Veteran Phalanx — fortified, health 50%');
+assert.equal(cityUnitLabel({name:'Settlers',orders:-1,veteran:false,health:100}),'Settlers — ready');
+assert.ok(CITY_MENUS.includes('production'));
 console.log('Switch scanner unit tests passed');
