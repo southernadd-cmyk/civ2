@@ -9,6 +9,7 @@
 
 import {makeWasi, ExitStatus} from './wasi.js';
 import {makeNet} from './net.js';
+import {getSetting, setSetting} from './profile.js';
 
 const EV = {NONE: 0, QUIT: 1, KEYDOWN: 2, KEYUP: 3, MOTION: 4, BUTTONDOWN: 5, BUTTONUP: 6, EXPOSED: 7, COMMAND: 8,
             WHEEL: 9, RESIZE: 10, CHAR: 11};
@@ -640,9 +641,7 @@ export async function runGame(opts) {
     // The switch edition's music switch: the game's music heard or not
     // (its gain at 0), kept between visits; the game plays on regardless,
     // so turning it back on is heard at once
-    const MUSIC_KEY = 'civ2-switch-music';
-    let musicOn = true;
-    try { musicOn = localStorage.getItem(MUSIC_KEY) !== 'off'; } catch (e) { /* storage refused */ }
+    let musicOn = getSetting('music') !== 'off';
     const musicLevel = () => (musicOn || !switchEnabled ? music.volume : 0);
     if (switchEnabled)
         Object.defineProperty(window, 'civ2SwitchMusic', {
@@ -650,7 +649,7 @@ export async function runGame(opts) {
                 get on() { return musicOn; },
                 set(on) {
                     musicOn = !!on;
-                    try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (e) { /* storage refused */ }
+                    setSetting('music', musicOn ? 'on' : 'off');
                     if (music.gain)
                         music.gain.gain.value = musicLevel();
                     return musicOn;

@@ -1,4 +1,5 @@
 // Experimental scanner for real browser controls and read-only terrain.
+import {profile, getSetting, setSetting} from './profile.js';
 export const defaults = Object.freeze({autoScan:false,scanInterval:2000,inputSensitivity:50,spaceBrake:true,waitForSpeech:false,parking:'off',loopsBeforeParking:2,ttsEnabled:true,rate:1,pitch:1,volume:1,voiceName:''});
 export function preferences(p, patch) {
     const q={...p,...patch}, r={...defaults};
@@ -325,7 +326,7 @@ export async function installSwitch() {
     const standalone=parent===window;
     // (the panel's own settings from before the shared scanner, kept once
     // where the hub keeps its own, unless the hub's are there already)
-    try{const old=localStorage.getItem('civ2-switch-settings');
+    try{const old=profile.mode==='standalone'?localStorage.getItem('civ2-switch-settings'):null;
         if(old!==null){const q=splitSettings(preferences(defaults,JSON.parse(old)));
             if(localStorage.getItem('narbe-scan-settings')===null)manager.updateSettings(q.scan);
             if(localStorage.getItem('narbe-voice-settings')===null)voice.updateSettings(q.voice);
@@ -693,15 +694,18 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     // (the hub's voice: its chosen voice, pitch and rate, and the hub's own speaker inside it)
     function say(label){if(!label){voice.cancel();return null;}return voice.speak(label);}
     // Leave: in the hub, back to it; on its own, the page again without ?switch=1
-    function leave(){globalMenu=null;if(parent!==window){try{const origin=new URL(document.referrer).origin;if(/^https?:/.test(origin))parent.postMessage({action:'focusBackButton'},origin);}catch{}return;}
+    async function leave(){globalMenu=null;if(parent!==window){
+        // (the last save written before the hub takes the page away)
+        try{await Promise.race([window.civ2Flush?.(),new Promise(ok=>setTimeout(ok,3000))]);}catch{}
+        try{const origin=new URL(document.referrer).origin;if(/^https?:/.test(origin))parent.postMessage({action:'focusBackButton'},origin);}catch{}return;}
         const u=new URL(location.href);u.searchParams.delete('switch');location.href=u.href;}
     function visible(e){return e&&!e.disabled&&e.getClientRects().length>0&&!e.closest('[hidden]');}
     let lastBattle=0, lastTurn='', lastDialog=0, dialogPage=0, lastResult=window.civ2SwitchResult?.serial||0;
     // The global menu (on every screen: 'Menu…'): null, 'menu' or 'confirm-exit'
     let globalMenu=null;
     // (before the game runs, the choice kept where the game reads it when it starts)
-    function musicOn(){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.on;try{return localStorage.getItem('civ2-switch-music')!=='off';}catch{return true;}}
-    function setMusic(on){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.set(on);try{localStorage.setItem('civ2-switch-music',on?'on':'off');}catch{}return on;}
+    function musicOn(){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.on;return getSetting('music')!=='off';}
+    function setMusic(on){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.set(on);setSetting('music',on?'on':'off');return on;}
     function globalChoices(s){
         const back=()=>{globalMenu=null;signature='';refresh();};
         if(globalMenu==='game-options')return [...menuOptions(window.civ2SwitchMenu||[]).map(i=>({label:menuItemLabel(i),
@@ -1085,7 +1089,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit

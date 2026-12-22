@@ -9,6 +9,31 @@ import {savesKind, playerFiles, importPath, savesToImport} from '../saves.js';
 import {deflateRawSync, inflateRawSync} from 'node:zlib';
 import {iniGet, iniSet, hdWanted, hasOriginalPictures, ORIGINAL_PICTURES} from '../options.js';
 
+import {hubProfile, recordName} from '../profile.js';
+
+// Whose saves these are: the hub's player's own, the page's own, or nobody's
+{
+    const id = '0123456789abcdef'.repeat(2), other = 'f'.repeat(32), origin = 'https://h';
+    const under = (path, from = origin) => ({location: {origin}, parent: {location: {origin: from, pathname: path}}});
+    const alone = {location: {origin}};
+    alone.parent = alone;
+    assert.deepEqual(hubProfile('?switch=1', under('/switch/')), {mode: 'standalone'});
+    for (const path of ['/switch/', '/switch/index.html'])
+        assert.deepEqual(hubProfile('?switch=1&hubProfile=' + id, under(path)), {mode: 'profile', id});
+    const elsewhere = {location: {origin}, get parent() { return {get location() { throw Error('cross-origin'); }}; }};
+    for (const [q, w] of [[id, alone], [id, under('/other/')], [id, under('/x/switch/')], [id, under('/switch/', 'https://x')],
+                          [id, elsewhere], ['', under('/switch/')], [id.toUpperCase(), under('/switch/')], [id + '0', under('/switch/')],
+                          [id + '&hubProfile=' + other, under('/switch/')]])
+        assert.deepEqual(hubProfile('?hubProfile=' + q, w), {mode: 'invalid'}, q);
+    const all = ['files', 'music', 'relay'];
+    const names = (p) => all.map((r) => recordName(p, r));
+    assert.deepEqual(names({mode: 'standalone'}), ['OpenCiv2', 'civ2-switch-music', 'civ2.relay']);
+    assert.deepEqual(names({mode: 'profile', id}), all.map((r) => `switch-hub-save-v1:${id}:civ2:${r}`));
+    assert.deepEqual(names({mode: 'invalid'}), [null, null, null]);
+    assert.equal(new Set([...names({mode: 'standalone'}), ...names({mode: 'profile', id}), ...names({mode: 'profile', id: other})]).size, 9);
+    assert.throws(() => recordName({mode: 'standalone'}, 'saves'));
+}
+
 // Read-only accessibility state; no engine pointers or mutable references.
 const snapshot = makeSwitchSnapshot(1, 1, 4, 0, 42, 2, 10, 12, 1, 3, -1);
 assert.deepEqual(snapshot, {generation: 1, turn: 4, phase: 'unit-input',

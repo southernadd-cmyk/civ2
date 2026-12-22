@@ -8,6 +8,7 @@ import {runGame, smallScreen} from './host.js';
 import {installSwitch, switchText} from './switch.js';
 installSwitch();
 import {openStore} from './store.js';
+import {getSetting, setSetting} from './profile.js';
 import {unzip, unzipBlob} from './zip.js';
 import {exportSaves, importSaves} from './saves.js';
 import {findDisc} from './setup_run.js';
@@ -388,11 +389,7 @@ function relayAddress() {
     const q = new URLSearchParams(location.search).get('relay');
     if (q !== null)
         return q;
-    try {
-        return localStorage.getItem('civ2.relay') || relayDefault();
-    } catch (e) {
-        return relayDefault();
-    }
+    return getSetting('relay') || relayDefault();
 }
 
 // A network game's connection could not reach the relay: the player told
@@ -414,12 +411,7 @@ function relayUnreachable(relay) {
             $('relay-text').textContent = t('web.relay_bad');
             return;
         }
-        try {
-            if (!v || v === relayDefault())
-                localStorage.removeItem('civ2.relay');
-            else
-                localStorage.setItem('civ2.relay', v);
-        } catch (e) { /* not kept */ }
+        setSetting('relay', !v || v === relayDefault() ? null : v);
         d.close();
     };
     $('relay-close').onclick = () => d.close();
