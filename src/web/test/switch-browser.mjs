@@ -332,7 +332,9 @@ try{
    const s0=await state(), map=await evaluate('window.civ2SwitchMap');
    const near=await evaluate('window.civ2SwitchTargets.tiles');
    const legal=legalTargets('goto',{...(await evaluate('window.civ2SwitchTargets')),tiles:near},s0.unit,map);
-   const target=legal.find(t=>{const o=tileOffset(s0.unit,t,map);return (Math.abs(o.dx)+Math.abs(o.dy))/2===1;});
+   // (one move away; open ground first, which a settler crosses in one turn)
+   const oneMove=legal.filter(t=>{const o=tileOffset(s0.unit,t,map);return (Math.abs(o.dx)+Math.abs(o.dy))/2===1;});
+   const target=oneMove.find(t=>[0,1,2,6].includes(t.terrain))||oneMove[0];
    assert.ok(target,'No land tile one move away in view');
    const {dx,dy}=tileOffset(s0.unit,target,map);
    await chooseAcrossPages(/^Move or attack$/);
@@ -347,7 +349,9 @@ try{
    const command=2000000+target.y*4096+target.x;
    await wait('window.civ2SwitchResult?.command==='+command,30000);
    assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Go to a tile was refused');
-   await settleGameplay('('+unitReady+') && window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y,180000);
+   // (still active there, or the game moved on with the settler on that tile)
+   await settleGameplay('('+unitReady+') && ((window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y+')'+
+     ' || (window.civ2SwitchState.unit.id!=='+s0.unit.id+' && window.civ2SwitchTargets.tiles.some(t=>t.x==='+target.x+' && t.y==='+target.y+' && t.unitOwner==='+s0.unit.owner+')))',180000);
    await fit();await shot('goto-tile');
    console.log('Go to a tile:',s0.unit.x+','+s0.unit.y,'→',target.x+','+target.y,'('+targetDirection(dx,dy)+', '+legal.length+' legal targets)');
  }
