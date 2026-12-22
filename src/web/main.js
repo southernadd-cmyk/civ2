@@ -10,6 +10,7 @@ installSwitch();
 import {openStore} from './store.js';
 import {getSetting, setSetting} from './profile.js';
 import {unzip, unzipBlob} from './zip.js';
+import {download, DownloadError, readJson, readBytes, readGz, none} from './download.js';
 import {exportSaves, importSaves} from './saves.js';
 import {findDisc} from './setup_run.js';
 import {hdWanted, hasOriginalPictures, iniGet, iniSet} from './options.js';
@@ -346,12 +347,7 @@ async function zipFiles(file) {
     return unzipBlob(file);
 }
 
-async function fetchGz(url) {
-    const r = await fetch(url);
-    if (!r.ok)
-        throw new Error(url + ': ' + r.status);
-    return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-}
+const fetchGz = (url) => download(url, readGz);
 
 function messageBox(icon, title, text, labels, ids, enter, escape) {
     return new Promise((resolve) => {
@@ -536,7 +532,7 @@ const artEager = (path) => /\.txt$/i.test(path);
 // browser test's log, window.civ2ArtDemand, the art at the first unit turn;
 // a path the site's art lacks is left out), fetched together while the
 // start screen is shown, before the game would ask for them one by one
-const artStartList = () => fetch('art-start.json').then((r) => (r.ok ? r.json() : []), () => []).catch(() => []);
+const artStartList = () => download('art-start.json', readJson).catch(() => []);
 const artUrl = (path) => 'hd/f/' + path.split('/').map(encodeURIComponent).join('/');
 const artGot = new Map();       // path -> promise of its bytes
 // window.civ2ArtDemand: the pictures the game asked for before they had
@@ -547,11 +543,7 @@ function artFetch(path, priority = 'high', demand = priority === 'high') {
     if (!p) {
         if (demand)
             window.civ2ArtDemand.push([path, Math.round(performance.now())]);
-        p = fetch(artUrl(path), {priority}).then((r) => {
-            if (!r.ok)
-                throw new Error(path + ': ' + r.status);
-            return r.arrayBuffer();
-        }).then((b) => new Uint8Array(b));
+        p = download(artUrl(path), readBytes, {priority});
         artGot.set(path, p);
         p.catch(() => artGot.delete(path));
     }
@@ -603,29 +595,23 @@ const iniLanguage = (bytes) => (iniGet(latin.decode(bytes || new Uint8Array(0)),
 let siteP = null;
 function fromSite() {
     if (!siteP) {
-        const compile = async () => {
-            try {
-                return await WebAssembly.compileStreaming(fetch('civ2.wasm'));
-            } catch (e) {
-                // (a server that does not say application/wasm)
-                const r = await fetch('civ2.wasm');
-                if (!r.ok)
-                    throw new Error('civ2.wasm: ' + r.status);
-                return WebAssembly.compile(await r.arrayBuffer());
-            }
-        };
+        // (a server that does not say application/wasm: read first)
+        const compile = () => download('civ2.wasm', async (r) =>
+            (/^application\/wasm/i.test(r.headers.get('Content-Type') || '')
+                ? WebAssembly.compileStreaming(r) : WebAssembly.compile(await r.arrayBuffer())));
         siteP = {wasm: mark('wasm', compile()),
                  // (the antialiased glyphs: their index, each face's file
                  // fetched when the game first draws in it: fontAa)
                  fonts: mark('fonts', Promise.all([fetchGz('data/fonts_win.bin.gz'),
-                                                   fetch('data/fonts_aa/index.json').then((r) => {
-                                                       if (!r.ok)
-                                                           throw new Error('data/fonts_aa/index.json: ' + r.status);
-                                                       return r.json();
-                                                   })]))};
-        // (a failure is met where it is awaited)
+                                                   download('data/fonts_aa/index.json', readJson)]))};
+        // (a failure is met where it is awaited, and fetched again by a
+        // next start)
+        const these = siteP;
         for (const p of Object.values(siteP))
-            p.catch(() => {});
+            p.catch(() => {
+                if (siteP === these)
+                    siteP = null;
+            });
     }
     return siteP;
 }
@@ -661,21 +647,13 @@ function once(url, get, counted = false) {
     }
     return p;
 }
-const siteJson = (url) => once(url, (u) => fetch(u).then((r) => (r.ok ? r.json() : [])));
+const siteJson = (url) => once(url, (u) => download(u, readJson).catch(none));
 const siteGz = (url) => once(url, fetchGz, true);
-const siteBytes = (url, counted = true) => once(url, (u) => fetch(u).then((r) => {
-    if (!r.ok)
-        throw new Error(u.split('/').pop() + ': ' + r.status);
-    return r.arrayBuffer();
-}).then((b) => new Uint8Array(b)), counted);
+const siteBytes = (url, counted = true) => once(url, (u) => download(u, readBytes), counted);
 // the HD graphics' art: its index and its lists (artEager) fetched ->
 // {index, eager: [[path, bytes]]}; the rest then fetched in the background
 // (artBackground), after which artIdle
-const siteArt = () => once('hd/index.json', () => mark('hd', fetch('hd/index.json').then((r) => {
-    if (!r.ok)
-        throw new Error('hd/index.json: ' + r.status);
-    return r.json();
-}).then(async (index) => {
+const siteArt = () => once('hd/index.json', () => mark('hd', download('hd/index.json', readJson).then(async (index) => {
     const start = new Set(await artStartList());
     // (each on a first start's bar: loads)
     const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path)).map(([path]) => {
@@ -742,8 +720,9 @@ function siteFiles(keys, hd) {
     const have = new Set(keys.map((k) => k.toUpperCase()));
     const all = (names, get) => Promise.all(names.map((n) => get(n).then((b) => [n, b])));
     const art = hd ? siteArt().catch((e) => {
+        // (artIdle not yet: its music and movies would take the connection
+        // from a start that fetches the art again)
         console.error(e);
-        artIdleResolve();
         return null;
     }) : Promise.resolve(null);
     if (!hd)
@@ -760,8 +739,7 @@ function siteFiles(keys, hd) {
     // (the switch edition: its tutorial, and its wording of the other texts'
     // key and mouse instructions; null where they could not be fetched)
     const switchTexts = new URLSearchParams(location.search).get('switch') === '1'
-        ? Promise.all([siteGz('data/text/switch/TUTORIAL.TXT.gz'), fetch('data/text/switch/phrases.json')
-            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('phrases.json: ' + r.status))))])
+        ? Promise.all([siteGz('data/text/switch/TUTORIAL.TXT.gz'), download('data/text/switch/phrases.json', readJson)])
             .then(([tutorial, phrases]) => ({tutorial, phrases}))
             .catch((e) => {
                 console.warn('Switch edition texts:', e);
@@ -796,11 +774,7 @@ const fontAaGot = new Map();
 function fontAa(name) {
     let p = fontAaGot.get(name);
     if (!p) {
-        p = fetch('data/fonts_aa/' + name).then((r) => {
-            if (!r.ok)
-                throw new Error(name + ': ' + r.status);
-            return r.arrayBuffer();
-        }).then((b) => new Uint8Array(b));
+        p = download('data/fonts_aa/' + name, readBytes);
         fontAaGot.set(name, p);
         p.catch(() => fontAaGot.delete(name));
     }
@@ -825,6 +799,9 @@ function preload(store) {
         const files = siteFiles(keys, hd);
         await Promise.all([site.wasm, site.fonts, keptFiles(store), files.art, files.texts, files.sounds, files.fonts,
                            gameLanguage(ini)]);
+        // (the start then fetches it again, and shows how far)
+        if (hd && !await files.art)
+            throw new Error('the art could not be fetched');
         window.civ2Preload = {ready: true, readyMs: Math.round(performance.now())};
         siteExtras(keys.map((k) => GAME + '/' + k), hd);
     })().catch((e) => console.warn('preload:', e));
@@ -1023,6 +1000,9 @@ async function play(store) {
         if (switchTexts)
             fs.put(DATA + '/text/TUTORIAL.TXT', switchTexts.tutorial);
     } catch (e) {
+        // (the game has none of its own: not without them)
+        if (e instanceof DownloadError && !hasOriginalPictures(keys))
+            throw e;
         console.warn('OpenCiv2 texts:', e);
     }
     // OpenCiv2's own sound effects (data/sound, some 2 MB): with HD graphics
@@ -1077,6 +1057,11 @@ async function play(store) {
         const since = performance.now();
         status(t('web.loading_hd'));
         const art = await files.art;
+        // (the only pictures there are: the game would stop at once)
+        if (!art && !hasOriginalPictures(keys))
+            throw new DownloadError('hd', 0);
+        if (!art)
+            artIdleResolve();
         const eager = new Map(art ? art.eager : []);
         for (const [path, size] of art ? art.index : []) {
             if (eager.has(path))
@@ -1089,6 +1074,8 @@ async function play(store) {
         if (!art)
             console.warn('HD graphics: the site\'s art could not be loaded');
     }
+    // (the program itself come too, else the start has failed: startFailed)
+    await site.wasm;
     // what the game writes, kept: at once when a file is closed, renamed or
     // removed (a saved game is safe as soon as the game has written it),
     // else a second after the last write to a file still open
@@ -1248,6 +1235,21 @@ async function gameLanguage(ini) {
     return {files, codepage: own ? parseLang(own[1]).codepage : 'windows-1252'};
 }
 
+// A start that failed before the game ran (a download that did not come,
+// tried again and again): the start screen once more, saying so, its button
+// to try again (window.civ2StartFailed: the switch panel's words)
+async function startFailed(store, e) {
+    console.error('start:', e);
+    loads.on.clear();
+    lineProgress = false;
+    running = null;
+    $('loading').hidden = true;
+    $('game').hidden = true;
+    await showStart(store, true);
+    window.civ2StartFailed = e instanceof DownloadError ? 'download' : 'other';
+    status(t('web.stopped', e instanceof DownloadError ? 'a download failed. Check the connection, then try again.' : e.message));
+}
+
 // The start screen: Click to play (Enter or Space too), the saves exported
 // and imported
 async function showStart(store, ended = false) {
@@ -1258,7 +1260,8 @@ async function showStart(store, ended = false) {
         $('play').disabled = true;
         startAudio();
         fullScreen();
-        play(store);
+        window.civ2StartFailed = null;
+        play(store).catch((e) => startFailed(store, e));
     };
     $('play').onclick = go;
     // (Enter or Space anywhere on it but its other controls)

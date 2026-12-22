@@ -310,6 +310,9 @@ export function dialogChoiceLabel(c,edits=[],names=null){
     if(c.index===10002&&names&&edits.some((e,i)=>names[i]!==e.initial))return 'Accept: '+names.join(', ');
     return c.label;
 }
+// What the start screen says when a start failed (main.js, startFailed)
+export const START_FAILED={download:'Part of the game could not be downloaded. Check the internet connection, then choose Try again. Saved games are safe.',
+    other:'Something went wrong while the game was starting. Choose Try again. Saved games are safe.'};
 // A message's paragraphs: the game's lines run on, "\n" between the ones that stand alone
 export function messageParagraphs(lines){return (lines||[]).map(l=>l==='\n'?l:l.trim()).join(' ').split('\n').map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);}
 // Said aloud, a full stop only where a part ends without a mark of its own
@@ -712,6 +715,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 /* the map target outlined on the real map */
 #sw-targets{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4;}
 #sw-targets polygon{fill:rgba(244,201,107,.28);stroke:#f4c96b;stroke-width:3;}
+/* a start that failed: all of why */
+.sw-failed .sw-context p{display:block;max-height:none;color:#e4eaee;}
 /* a game message: once, in all the room its choices leave */
 .sw-message #switch-panel{grid-template-rows:auto minmax(0,1fr) auto auto auto;}
 .sw-message .sw-context{display:flex;flex-direction:column;min-height:0;}
@@ -760,7 +765,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         return list;
     }
     // (the name picker: {field, text, group}; the edit dialog's names)
-    let picker=null, names=[], shownScreen='', message={from:0,to:0,more:false}, heldAnnouncement='';
+    let picker=null, names=[], shownScreen='', message={from:0,to:0,more:false}, heldAnnouncement='', failureTold=false;
     // (the map target selector: its kind, the menu to go back to, the row chosen)
     let targetKind='goto', targetReturn='orders', targetRow=null;
     function openTargets(kind,back){targetKind=kind;targetReturn=back;targetRow=null;menu='target';signature='';refresh();}
@@ -780,6 +785,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const d=document.querySelector('dialog[open]'), start=document.getElementById('start');
         const launch=visible(start);
         document.documentElement.classList.toggle('sw-launch',launch);
+        document.documentElement.classList.toggle('sw-failed',launch&&!!window.civ2StartFailed);
         // (before the game has a map, e.g. while setting up a game: the title art, not the game's bare desktop)
         document.documentElement.classList.toggle('sw-setup',!launch&&!window.civ2SwitchView);
         const battles=window.civ2SwitchBattles||[], health=window.civ2SwitchHealth, turn=window.civ2SwitchTurn;
@@ -871,7 +877,10 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         else if(settingsPage){key='settings:'+settingsPage;list=settingsChoices();}
         else if(launch){
             key='start';
-            const labels={play:'Enter game — new or saved world','export-saves':'Export saved games','import-label':'Import saved games'};
+            const failed=window.civ2StartFailed;
+            if(failed&&!failureTold)announcement=START_FAILED[failed]||START_FAILED.other;
+            failureTold=!!failed;
+            const labels={play:failed?'Try again':'Enter game — new or saved world','export-saves':'Export saved games','import-label':'Import saved games'};
             list=[...start.querySelectorAll('button, label.button')].filter(visible).map(e=>({label:labels[e.id]||e.textContent.trim(),run:()=>e.click()}));
             list.push({label:'Accessibility settings',run:()=>{settingsReturn='orders';settingsPage='main';signature='';refresh();}});
             list.push({label:'Interactive tutorial',run:openHelp});
@@ -1128,8 +1137,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
-        heading.textContent=d?'Message':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit

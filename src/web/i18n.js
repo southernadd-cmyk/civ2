@@ -6,6 +6,7 @@
 // ?lang=CODE, else English.
 
 import {EN} from './texts.js';
+import {download, readJson, readBytes} from './download.js';
 
 let texts = {};             // the translation's, by key (without "openciv2.")
 let current = 'en';
@@ -56,7 +57,7 @@ export const language = () => current;
 // among them); [] if none.
 let listP = null;
 export function languages() {
-    return listP || (listP = fetch('lang/index.json').then((r) => (r.ok ? r.json() : []), () => []).catch(() => []));
+    return listP || (listP = download('lang/index.json', readJson).catch(() => []));
 }
 
 // Among the site's languages, the one a code asks for ("pt-BR": pt-BR,
@@ -96,8 +97,7 @@ export function langFile(code) {
     if (!code || code === 'en')
         return Promise.resolve(null);
     if (!fileCache.has(code))
-        fileCache.set(code, fetch('lang/' + code + '.txt').then((r) => (r.ok ? r.arrayBuffer() : null))
-            .then((b) => (b ? new Uint8Array(b) : null), () => null));
+        fileCache.set(code, download('lang/' + code + '.txt', readBytes).catch(() => null));
     return fileCache.get(code);
 }
 
