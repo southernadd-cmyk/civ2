@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -74,4 +74,9 @@ const edits=[{initial:'Caesar'}];
 assert.equal(dialogChoiceLabel({index:10002,label:'Accept default values'},edits,['Caesar']),'Accept default values');
 assert.equal(dialogChoiceLabel({index:10002,label:'Accept default values'},edits,['Ada']),'Accept: Ada');
 assert.deepEqual(menuOptions([{menu:1,command:0x101,label:'Game Options',enabled:true},{menu:4,command:0x450,enabled:true}]).map(i=>i.command),[0x101]);
+// The picker's page holds its five groups, Done, Delete and More; Game Options' heading
+assert.ok(pickerCapacity(800)>=8);
+assert.ok(pickerCapacity(430)>=5);
+assert.equal(dialogHeading({title:'OpenCiv2 5.4.0f Multiplayer',choices:[{label:'Music',checked:true}]}),'Game options');
+assert.equal(dialogHeading({title:'Type In Your Name',choices:[]}),'Type In Your Name');
 console.log('Switch scanner unit tests passed');

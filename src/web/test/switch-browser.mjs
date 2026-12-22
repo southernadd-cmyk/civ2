@@ -113,7 +113,6 @@ try{
      };
      await wait('window.civ2SwitchDialog?.id==='+dialog.id+' && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Change /.test(b.textContent))',30000);
      await pick(/^Change /);
-     await pick(/^Clear$/);
      for(const ch of 'Ada'){await pick(/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
      await shot('name-picker');
      await pick(/^Done — Ada$/);

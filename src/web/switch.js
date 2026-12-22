@@ -8,6 +8,13 @@ export function preferences(p, patch) {
     return r;
 }
 export function choiceCapacity(height){return height<440?3:5;}
+// The name picker's denser page: its five letter groups, Done, Delete and More on one page
+export function pickerCapacity(height){return height<440?6:9;}
+// A dialog's heading: the game's options dialog is titled with the game's version
+export function dialogHeading(d){
+    if(/^OpenCiv2 \d/.test(d.title||'')&&d.choices?.some(c=>c.checked!==undefined))return 'Game options';
+    return d.title||'Decision';
+}
 export function cycleSetting(value,values){return values[(values.indexOf(value)+1)%values.length];}
 export const tutorialLessons=Object.freeze([
     {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game pauses for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
@@ -119,7 +126,7 @@ export function dialogChoiceLabel(c,edits=[],names=null){
     if(c.index===10002&&names&&edits.some((e,i)=>names[i]!==e.initial))return 'Accept: '+names.join(', ');
     return c.label;
 }
-export function dialogSummary(d){return [d.title,...d.text].filter(Boolean).join('. ')||'Game message';}
+export function dialogSummary(d){return [d.title?dialogHeading(d):"",...d.text].filter(Boolean).join('. ')||'Game message';}
 export function empireMetrics(e){return [['Treasury',e.gold],['Cities',e.cityCount],['Population',e.population*10000],['Military units',e.military],['Science',e.science],['Trade',e.trade]];}
 export function empireRates(e){return [['Tax',e.taxRate],['Science',e.scienceRate],['Luxury',100-e.taxRate-e.scienceRate]];}
 export function empireReports(e){return [
@@ -481,6 +488,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-title-mark h1{font-size:clamp(26px,min(9cqw,15cqh),104px);letter-spacing:.02em;overflow-wrap:normal;}
 .sw-title-mark span,.sw-title-mark p{font-size:clamp(11px,min(2.6cqw,3.4cqh),22px);}
 @media(max-height:520px){#switch-panel{padding:8px;gap:5px;}.sw-brand{padding-bottom:4px;}.sw-context h1{font-size:1.1em;}#switch-panel button{padding:.25em .5em;}}
+/* the name picker: smaller choices, more on a page */
+.sw-dense #switch-choices>button{flex:0 1 clamp(34px,7.5vh,64px);font-size:clamp(15px,min(1.7vw,2.9vh),24px);}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
     document.head.append(style);
@@ -544,21 +553,25 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             const edits=nativeDialog.edits||[], again=()=>{signature='';refresh();};
             if(picker){
                 // P5: the letters of one field, a group at a time
+                // (the five groups, Done and Delete on one page; the picker opens
+                // empty, the suggested name kept under More)
                 const field=edits[picker.field], typed=ch=>{picker.text=typeLetter(picker.text,ch,field?.maxLength);picker.group=-1;say(letterName(ch)+'. '+(picker.text||'empty'));again();};
                 key+=':picker';
                 if(picker.group>=0)list=[...LETTER_GROUPS[picker.group]].map(ch=>({label:letterName(typeLetter(picker.text,ch).slice(-1)),run:()=>typed(ch)}))
                     .concat({label:'Back to letter groups',fixed:true,run:()=>{picker.group=-1;again();}});
-                else list=[{label:'Done — '+(picker.text||'empty'),run:()=>{names[picker.field]=picker.text;say((field?.label||'Name')+' '+picker.text);picker=null;again();}},
-                    ...LETTER_GROUPS.map((g,i)=>({label:letterGroupLabel(g),run:()=>{picker.group=i;again();}})),
+                else if(picker.more)list=[{label:'Clear',run:()=>{picker.text='';picker.more=false;say('Cleared');again();}},
+                    {label:'Use the suggested name: '+(field?.initial||'empty'),run:()=>{picker.text=field?.initial||'';picker.more=false;say(picker.text);again();}},
+                    {label:'Stop typing — keep '+(names[picker.field]||'empty'),run:()=>{picker=null;again();}},
+                    {label:'Back to letters',fixed:true,run:()=>{picker.more=false;again();}}];
+                else list=[...LETTER_GROUPS.map((g,i)=>({label:letterGroupLabel(g),run:()=>{picker.group=i;again();}})),
+                    {label:'Done — '+(picker.text||'empty'),run:()=>{names[picker.field]=picker.text;say((field?.label||'Name')+' '+picker.text);picker=null;again();}},
                     {label:'Delete last letter',run:()=>{picker.text=picker.text.slice(0,-1);say(picker.text||'empty');again();}},
-                    {label:'Clear',run:()=>{picker.text='';say('Cleared');again();}},
-                    {label:'Use the suggested name',run:()=>{picker.text=field?.initial||'';say(picker.text);again();}},
-                    {label:'Stop typing',run:()=>{picker=null;again();}}];
+                    {label:'More…',run:()=>{picker.more=true;again();}}];
             }else list=[{label:'Read message',run:()=>say(dialogSummary(nativeDialog))},
                 // (the advisor's advice the game showed beside this decision)
                 ...(nativeDialog.note?[{label:"Read advisor's advice",run:()=>say(nativeDialog.note.title+'. '+nativeDialog.note.text.join(' '))}]:[]),
                 // (each edit field: its text, changed with the name picker)
-                ...edits.map((e,i)=>({label:'Change '+(e.label.replace(/:$/,'')||'name')+': '+(names[i]||'empty'),run:()=>{picker={field:i,text:names[i]||'',group:-1};again();}})),
+                ...edits.map((e,i)=>({label:'Change '+(e.label.replace(/:$/,'')||'name')+': '+(names[i]||'empty'),run:()=>{picker={field:i,text:'',group:-1,more:false};again();}})),
                 ...nativeDialog.choices.map(c=>({label:dialogChoiceLabel(c,edits,names),run:()=>{
                     if(!window.civ2SwitchDialogSelect?.(nativeDialog.id,c.index,edits.length?names:undefined))say('Choice unavailable');
                 }}))];
@@ -700,7 +713,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const contextKey=key+':'+menu+':'+page+':'+economyPage+':'+list.map(c=>c.label).join('|');
         if(contextKey!==displayKey){displayKey=contextKey;displayPage=0;}
         // (a page holds what choiceCapacity says plus its Next page)
-        const capacity=choiceCapacity(window.innerHeight)+1;
+        const dense=!d&&!globalMenu&&!!nativeDialog&&!!picker;
+        document.documentElement.classList.toggle('sw-dense',dense);
+        const capacity=(dense?pickerCapacity(window.innerHeight):choiceCapacity(window.innerHeight))+1;
         const paged=pageChoices(list,capacity,displayPage),pages=paged.pages;displayPage=paged.page;
         list=paged.items;
         if(pages>1)list.push({label:'Next page ('+(displayPage+1)+' of '+pages+')',run:()=>{displayPage=(displayPage+1)%pages;signature='';refresh();}});
@@ -739,7 +754,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
-        heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?dialogHeading(nativeDialog):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
