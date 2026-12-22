@@ -55,7 +55,7 @@ try{
  };
  await send('Page.enable');
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:false}));localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}))"});
- await send('Page.navigate',{url:url+'?switch=1'});
+ await send('Page.navigate',{url:url+'?switch=1&switchtest=1'});
  await wait('window.civ2Start && document.querySelector("#switch-choices button")');
  await fit();await shot('launch');
  await select(/Interactive tutorial/i);
@@ -624,6 +624,34 @@ try{
    await closeWindow();
    await settleGameplay('window.civ2SwitchEmpire?.taxRate==='+want*10,60000);
    console.log('Tax rate set by switch:',JSON.stringify(r0),'→',JSON.stringify(r1));
+   // CVP6 part 2: the throne room looked at from Kingdom; then, on this test
+   // page only, two improvements earned: the same section chosen by switch
+   // both times, so the second offers it one level up
+   const throneShown=stage=>'window.civ2SwitchWindow?.kind===3 && window.civ2SwitchWindow.report==='+stage+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read message")';
+   const throneDone=async()=>{await openChoice(/^Continue$/);await wait('!window.civ2SwitchWindow || window.civ2SwitchWindow.kind!==3 || window.civ2SwitchWindow.report===1',30000);};
+   await openChoice(/^Look at the throne room$/);
+   await wait(throneShown(3),60000);
+   await fit();await shot('throne-room-view');
+   await throneDone();
+   await settleGameplay(ready);
+   let piece='';
+   for(let round=0;round<2;round++){
+     assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,26)'),'Throne improvement refused');
+     await wait(throneShown(0),60000);
+     const message=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text).join(" ")');
+     await throneDone();
+     await wait(throneShown(1),60000);
+     const pieces=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.enabled&&c.label!=="Continue").map(c=>c.label)');
+     console.log('Throne room choice:',message.slice(0,160),JSON.stringify(pieces));
+     if(!round){piece=pieces[0].split(' (')[0];await fit();await shot('throne-room-choice');}
+     else assert.ok(pieces.includes(piece+' (level 1 to 2 of 4)'),'Throne section not raised: '+piece+' '+JSON.stringify(pieces));
+     await openChoice(new RegExp('^'+esc(piece)+' \\('));
+     await wait(throneShown(2),60000);
+     await throneDone();
+     await wait('!window.civ2SwitchWindow',30000);
+     await settleGameplay(ready);
+   }
+   console.log('Throne room by switch: '+piece+' built, then raised to level 2');
    await openChoice(/^Back to management$/);
    await openChoice(/^World reports$/);
    await openChoice(/^Demographics/i);

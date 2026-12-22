@@ -483,6 +483,17 @@ static bool switch_city_run(int cmd) {
   return false;
 }
 static bool switch_command_run(int phase);
+// The throne room: 25 to look at it (the game's H key); 26, for the tests
+// only (the host takes it only on a test page), as if an improvement had
+// been earned
+static bool switch_throne(int cmd) {
+  if (game.multiplayer != 0) return false;
+  int civ = *(i8 *)&human_civ;
+  switch_state(0);
+  if (cmd == 25) throneroom_show(civ);
+  else throneroom_show_upgrade(civ);
+  return true;
+}
 static bool switch_command(int phase) {
   switch_taken = 0; switch_reason = SWITCH_REFUSED;
   bool done = switch_command_run(phase);
@@ -501,6 +512,7 @@ static bool switch_command_run(int phase) {
     if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
     if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
     if(cmd==14 || cmd==15) return switch_save(cmd);
+    if(cmd==25 || cmd==26) return switch_throne(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
     // End the human turn as well as the input wait. Clearing the blink
@@ -538,6 +550,7 @@ static bool switch_command_run(int phase) {
     switch_state(1);
     return true;
   }
+  if (cmd == 25 || cmd == 26) return switch_throne(cmd);
   // Unit orders still need movement left; browsing, saving and economy do not.
   if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   if(cmd==14 || cmd==15) return switch_save(cmd);

@@ -3955,7 +3955,64 @@ void host_switch_window_end();
 extern "C" __attribute__((import_module("host"),import_name("host_switch_window_poll")))
 int host_switch_window_poll();
 extern "C" void (*plat_draw_text_hook)(const char *text,int len,int x,int y);
-enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2 };
+enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3 };
+// The throne room: its stage (0 the announcement, 1 the choice, 2 the room
+// rebuilt, 3 a look at it), its text from GAME.TXT as the game shows it, and
+// its pieces as choices: the eight sections (levels 1 to 4; the names are
+// those of the HD pack's pieces) or, once the room is complete, the seven
+// bonus pieces
+extern int switch_throne_stage;
+static const char *const switch_throne_sections[8]={"Arch","Rug","Dais","Columns","Tapestry","Brazier","Throne","Ceiling medallion"};
+static void switch_throne_text(const char *section) {
+  if(text_open_section((const char *)&main_frame_wnd_block.game_txt_path,section)!=0)return;
+  int y=0;
+  char *line;
+  while(line=(char *)text_read_line_or_end(1),*line!='@') {
+    const char *t=(const char *)text_parse.line_cursor;
+    if(t && *t)host_switch_window_text(0,y,t);
+    y+=20;
+  }
+  text_close_file();
+}
+// (a piece the game would take: the rules of throneroom_on_click; for the
+// bonus pieces, 4 and 5 are one choice, the one not yet built)
+static int switch_throne_piece(ThroneRoomWindow *t,int value) {
+  const u8 *levels=civs[t->throne_civ].throne_room;
+  if(!t->throne_complete)return value>=0 && value<8 && levels[value]<4 ? value : -1;
+  if(value<10 || value>16)return -1;
+  int piece=value-10,bits=levels[8];
+  if(piece==4||piece==5) {
+    if((bits&0x10) && (bits&0x20))return -1;
+    if(piece==4 && (bits&0x10))piece=5;
+    else if(piece==5 && (bits&0x20))piece=4;
+  }
+  return (bits>>piece)&1 ? -1 : piece;
+}
+static void switch_throne_publish(ThroneRoomWindow *t) {
+  if(switch_throne_stage==0)switch_throne_text((const char *)&str_throne);
+  else if(switch_throne_stage==1)switch_throne_text((const char *)&str_addtothrone);
+  if(!t->choosing_item) {
+    host_switch_window_button(0,6,"Continue",1,0,0,0);
+    return;
+  }
+  const u8 *levels=civs[t->throne_civ].throne_room;
+  char label[64];
+  if(!t->throne_complete) {
+    for(int i=0;i<8;++i) {
+      if(levels[i]>=4)snprintf(label,sizeof label,"%s (complete)",switch_throne_sections[i]);
+      else if(levels[i]==0)snprintf(label,sizeof label,"%s (new: level 1 of 4)",switch_throne_sections[i]);
+      else snprintf(label,sizeof label,"%s (level %d to %d of 4)",switch_throne_sections[i],levels[i],levels[i]+1);
+      host_switch_window_button(i,6,label,levels[i]<4,0,0,0);
+    }
+  } else {
+    for(int i=0;i<7;++i) {
+      if(i==4)continue;
+      int piece=switch_throne_piece(t,10+i);
+      snprintf(label,sizeof label,"Bonus piece %d",(piece<0?i:piece)+1);
+      host_switch_window_button(10+i,6,label,piece>=0,0,0,0);
+    }
+  }
+}
 static void switch_window_text(const char *text,int len,int x,int y) {
   char buf[256];
   while(len>0 && (u8)text[len-1]<=' ')--len;
@@ -4020,12 +4077,15 @@ void switch_poll_window(ModalMenuWindow *window) {
   if(switch_mirrored_dialog && dialog_state.active==switch_mirrored_dialog)return;
   if(window==(ModalMenuWindow *)((i8 *)&advisor_state.wnd))kind=SWITCH_WINDOW_REPORT;
   else if(taxrate_wnd.active && taxrate_wnd.dlg && window==(ModalMenuWindow *)&taxrate_wnd.dlg->window)kind=SWITCH_WINDOW_TAX;
+  else if(throneroom_wnd && window==(ModalMenuWindow *)&throneroom_wnd->throne_surface_wnd.window)kind=SWITCH_WINDOW_THRONE;
   if(!kind)return;
   if(shown!=window){shown=window;dirty=1;}
   if(dirty) {
     dirty=0;
-    host_switch_window_begin(kind,kind==SWITCH_WINDOW_REPORT?advisor_state.report_id:0);
-    if(kind==SWITCH_WINDOW_REPORT) {
+    host_switch_window_begin(kind,kind==SWITCH_WINDOW_REPORT?advisor_state.report_id:kind==SWITCH_WINDOW_THRONE?switch_throne_stage:0);
+    if(kind==SWITCH_WINDOW_THRONE) {
+      switch_throne_publish(throneroom_wnd);
+    } else if(kind==SWITCH_WINDOW_REPORT) {
       SurfaceWindow *sw=(SurfaceWindow *)((i8 *)&advisor_state.window);
       if(sw->on_paint) {
         plat_draw_text_hook=switch_window_text;
@@ -4038,12 +4098,24 @@ void switch_poll_window(ModalMenuWindow *window) {
       host_switch_window_rates((int)t->tax_rate_sel,(int)t->sci_rate_sel,(int)t->lux_rate_sel,(int)t->max_rate_value,locks,
                                (int)t->total_tax,(int)t->total_science,(int)t->total_upkeep_value);
     }
-    switch_window_controls(w);
+    if(kind!=SWITCH_WINDOW_THRONE)switch_window_controls(w);
     host_switch_window_end();
   }
   int selected=host_switch_window_poll();
   if(selected<0)return;
   dirty=1;
+  if(kind==SWITCH_WINDOW_THRONE) {
+    // (as clicked: Continue ends the stage; a piece the game would take is
+    // chosen and ends the choice)
+    ThroneRoomWindow *t=throneroom_wnd;
+    if(!t->choosing_item) {
+      if(selected==0)window->end_modal_loop();
+    } else {
+      int piece=switch_throne_piece(t,selected);
+      if(piece>=0){t->chosen_item=(u32)piece;window->end_modal_loop();}
+    }
+    return;
+  }
   // 0..31: a button; 1000+index*1000... a scroll bar: 100000+index*1000+position
   if(selected>=100000) {
     int index=(selected-100000)/1000,pos=(selected-100000)%1000;

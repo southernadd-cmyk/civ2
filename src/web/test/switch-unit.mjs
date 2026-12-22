@@ -1,6 +1,6 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports} from '../switch.js';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -85,6 +85,10 @@ assert.equal(targetDirection(0,-2),'1 north');
 assert.equal(targetDirection(1,-1),'1 north-east');
 assert.equal(targetDirection(-3,3),'3 south-west');
 assert.equal(targetDirection(0,0),'Here');
+// The throne room's message: GAME.TXT's wrapped lines as one paragraph
+assert.equal(throneMessage([{x:0,y:20,text:'a new piece.'},{x:0,y:0,text:'Your people  have built  '}]),'Your people have built a new piece.');
+assert.equal(throneMessage([]),'');
+assert.equal(THRONE_STAGES.length,4);
 // (beside due north, half a step either way: named apart)
 assert.equal(targetDirection(1,-3),'1 north, 1 north-east');
 assert.equal(targetDirection(-1,-3),'1 north, 1 north-west');
