@@ -3973,6 +3973,7 @@ static void switch_window_controls(Wnd *w) {
       // (the label as the button was made with it; its own enabled state)
       char label[128]={0};
       GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
+      if(!label[0])strcpy(label,((Button *)c)->on_click==(CtrlNotifyFn)advisor_on_close_clicked?"Close":"");
       host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
     } else if(c->ctrl_type==8) {
       int lo=0,hi=0;
