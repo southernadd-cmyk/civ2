@@ -367,6 +367,7 @@ static int switch_city_open(void) {
       cities[slot].owner != *(i8 *)&human_civ) return -1;
   return slot;
 }
+void switch_poll_reports(void);
 static void switch_city_window_publish(void) {
   static u32 published = 1;
   int slot = switch_city_open(), owner = *(i8 *)&human_civ;
@@ -604,6 +605,7 @@ static void switch_state(int phase) {
     switch_menu_publish();
     switch_targets_publish(slot);
     switch_city_window_publish();
+    switch_poll_reports();
     // Describe the unit's neighborhood (movement and the terrain grid need it)
     // and, while browsing elsewhere, the focused neighborhood too. Knowledge
     // remains fog-limited; a tile in both is published twice with equal data.
@@ -627,7 +629,7 @@ static void switch_state(int phase) {
   } else {
     host_switch_state(phase == 1 ? 0 : phase, game.turn, -1, 0, -1,
                       -1, -1, -1, 0, -1);
-    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); switch_city_window_publish(); }
+    if (phase==2) { switch_cities(); switch_research_options(); switch_empire(); switch_menu_publish(); switch_city_window_publish(); switch_poll_reports(); }
   }
 }
 #else

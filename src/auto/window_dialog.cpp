@@ -3994,6 +3994,15 @@ void switch_window_done(ModalMenuWindow *window) {
   host_switch_window_begin(0,0);
   host_switch_window_end();
 }
+void switch_poll_window(ModalMenuWindow *window);
+// The advisors (City Status, Defense, Attitude, Trade, Science) leave their
+// window open beside the map, with no modal loop: polled from the game's
+// own input loop instead, while it is open
+void switch_poll_reports(void) {
+  ModalMenuWindow *w=(ModalMenuWindow *)((i8 *)&advisor_state.wnd);
+  if((int)advisor_state.report_id>=0)switch_poll_window(w);
+  else if(switch_window_shown==w)switch_window_done(w);
+}
 void switch_poll_window(ModalMenuWindow *window) {
   ModalMenuWindow *&shown=switch_window_shown;
   int &dirty=switch_window_dirty;
@@ -4055,8 +4064,14 @@ void switch_poll_window(ModalMenuWindow *window) {
   } else if(selected<32) {
     Control *c=switch_window_control(w,selected);
     if(c && c->ctrl_type==6 && ((Button *)c)->is_enabled) {
-      // (as clicked: the window's own callback)
-      ((Button *)c)->fire_callback((i32)c->ctrl_id);
+      // (as clicked: the window's own callback; an advisor's Close finds
+      // its window as the active one, which the advisor window left open
+      // beside the map may not be: closed here as that callback would)
+      PictureWindow *pw=(PictureWindow *)((i8 *)&advisor_state.window);
+      if(kind==SWITCH_WINDOW_REPORT && ((Button *)c)->on_click==(CtrlNotifyFn)advisor_on_close_clicked) {
+        if(pw->frame_style==0)pw->close();
+        else ((ModalMenuWindow *)&pw->window)->end_modal_loop();
+      } else ((Button *)c)->fire_callback((i32)c->ctrl_id);
     }
   }
 }
