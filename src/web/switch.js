@@ -21,11 +21,14 @@ export const tutorialLessons=Object.freeze([
 // The hub's shared scanner (src/web/shared, UPSTREAM.md), loaded in the
 // switch edition only, in this order
 export const SHARED_MODULES=Object.freeze(['platform','scan-status-badge','choice-scan','choice-scan-adapter','scan-manager','voice-manager']);
+// (index.html starts them as the page loads: civ2SharedReady; otherwise
+// here, all at once, in parallel, run in order)
 function loadShared(){
-    return SHARED_MODULES.reduce((done,name)=>done.then(()=>new Promise((ok,fail)=>{
-        if(name==='platform'&&window.NarbePlatform)return ok();
-        const e=document.createElement('script');e.src='shared/'+name+'.js';e.onload=ok;e.onerror=()=>fail(Error('shared/'+name+'.js'));document.head.append(e);
-    })),Promise.resolve());
+    if(window.civ2SharedReady)return window.civ2SharedReady;
+    return Promise.all(SHARED_MODULES.map(name=>new Promise((ok,fail)=>{
+        const e=document.createElement('script');e.src='shared/'+name+'.js';e.async=false;e.fetchPriority='high';
+        e.onload=ok;e.onerror=()=>fail(Error('shared/'+name+'.js'));document.head.append(e);
+    })));
 }
 export const SCAN_SPEEDS=Object.freeze([1000,2000,3000,4000,5000]), SENSITIVITIES=Object.freeze([50,100,200,300]);
 // The panel's settings as patches for the shared managers -> {scan, voice}
