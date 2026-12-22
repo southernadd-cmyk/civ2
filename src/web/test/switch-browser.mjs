@@ -592,6 +592,7 @@ try{
  {
    const esc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
    const closeWindow=async()=>{
+     console.log('Window controls:',JSON.stringify(await evaluate('window.civ2SwitchWindow.controls')));
      const buttons=await evaluate('window.civ2SwitchWindow.controls.filter(c=>c.kind===6&&c.enabled).map(c=>c.label.replace(/&/g,""))');
      const close=buttons.find(b=>/^(close|ok|done)$/i.test(b))||buttons.at(-1);
      assert.ok(close,'No button to close the window');

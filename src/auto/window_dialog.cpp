@@ -3968,11 +3968,12 @@ static void switch_window_text(const char *text,int len,int x,int y) {
 static void switch_window_controls(Wnd *w) {
   int index=0;
   for(Control *c=(Control *)w->control_list; c && index<32; c=(Control *)c->next_ctrl, ++index) {
-    if(!c->hwnd || !IsWindowVisible((HWND)(uptr)c->hwnd))continue;
+    if(!c->hwnd)continue;
     if(c->ctrl_type==6) {
+      // (the label as the button was made with it; its own enabled state)
       char label[128]={0};
       GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
-      host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0 && IsWindowEnabled((HWND)(uptr)c->hwnd),0,0,0);
+      host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
     } else if(c->ctrl_type==8) {
       int lo=0,hi=0;
       scrollbar_hwnd_get_range((HWND)(uptr)c->hwnd,&lo,&hi);
