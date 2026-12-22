@@ -759,6 +759,28 @@ try{
     if(said.length)assert.match(said.join(' '),words,name);
     await settleGameplay(ready+' && !window.civ2SwitchWindow',60000);
   }
+  // Every report the Advisors and World menus offer: each of its buttons named
+  const offered=await evaluate('window.civ2SwitchMenu.filter(i=>[5,6].includes(i.menu)&&i.enabled).map(i=>({command:i.command,label:i.label}))');
+  const named={};
+  for(const report of offered){
+    if(!await evaluate('window.civ2SwitchMenu.some(i=>i.command==='+report.command+'&&i.enabled)'))continue;
+    const before=await evaluate('window.civ2SwitchResult?.serial||0');
+    assert.ok(await evaluate('window.civ2SwitchCommand(window.civ2SwitchState.generation,'+(100000+report.command)+')'),report.label+' refused');
+    await wait('!!window.civ2SwitchWindow || !!window.civ2SwitchDialog || (window.civ2SwitchResult?.serial||0)>'+before,60000);
+    await new Promise(r=>setTimeout(r,400));
+    for(let i=0;i<4;i++){
+      if(await evaluate('!!window.civ2SwitchDialog')){await settleGameplay('!window.civ2SwitchDialog',60000);continue;}
+      if(!await evaluate('!!window.civ2SwitchWindow'))break;
+      const {serial,labels:names}=await evaluate('({serial:window.civ2SwitchWindow.serial,labels:window.civ2SwitchWindow.controls.filter(c=>c.kind===6).map(c=>c.label)})');
+      named[report.label]=names;
+      for(const n of names)assert.ok(n&&!/^Button \d+$/.test(n),report.label+': a button with no name: '+JSON.stringify(names));
+      await openChoice(/^(Close|OK|Continue)$/);
+      await wait('window.civ2SwitchWindow?.serial!=='+serial,30000);
+    }
+    await settleGameplay(ready+' && !window.civ2SwitchWindow',60000);
+  }
+  console.log('Report buttons:',JSON.stringify(named));
+  assert.ok(Object.keys(named).length>=6,'Only '+Object.keys(named).length+' reports opened');
   // The Civilopedia: Advances, an entry's page, its description, Back, Close
    await openChoice(/^Back to management$/);
    await openChoice(/^Civilopedia$/);

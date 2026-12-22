@@ -4115,6 +4115,7 @@ static void switch_ship_publish(SpaceshipWindow *ship) {
   host_switch_window_button(0,6,"Close",1,0,0,0);
 }
 // (the controls of a window: buttons as choices, scroll bars as Up and Down)
+extern const char *button_label_made(const Button *button);
 static void switch_window_controls(Wnd *w) {
   int index=0;
   for(Control *c=(Control *)w->control_list; c && index<32; c=(Control *)c->next_ctrl, ++index) {
@@ -4126,7 +4127,7 @@ static void switch_window_controls(Wnd *w) {
       char label[128]={0};
       GetWindowTextA((HWND)(uptr)c->hwnd,label,sizeof label);
       // (the game draws a button's label as a picture, so the known ones
-      // are named by what they do, and any other by its place)
+      // are named by what they do, and any other by the words it was made with)
       if(!label[0]) {
         CtrlNotifyFn fn=((Button *)c)->on_click;
         if(fn==(CtrlNotifyFn)advisor_on_close_clicked)strcpy(label,"Close");
@@ -4137,7 +4138,10 @@ static void switch_window_controls(Wnd *w) {
           snprintf(label,sizeof label,"%s",(const char *)label_string(label_table.string_ids[0xc5]));
         else if(fn==(CtrlNotifyFn)hall_of_fame_on_clear_clicked)
           snprintf(label,sizeof label,"%s",(const char *)label_string(label_table.string_ids[0x1be]));
-        else snprintf(label,sizeof label,"Button %d",index+1);
+        else {
+          snprintf(label,sizeof label,"%s",button_label_made((Button *)c));
+          if(!label[0])snprintf(label,sizeof label,"Button %d",index+1);
+        }
       }
       host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
     } else if(c->ctrl_type==8) {
