@@ -17,14 +17,46 @@ export function dialogHeading(d){
 }
 export function cycleSetting(value,values){return values[(values.indexOf(value)+1)%values.length];}
 export const tutorialLessons=Object.freeze([
-    {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game pauses for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
-    {title:'Practice scanning',text:'In manual scanning, Space moves to the next choice. In automatic scanning, the highlight moves by itself; Space pauses or resumes if Space Brake is enabled. Enter selects a highlighted choice.',tip:'Select the practice choice to complete this exercise.'},
-    {title:'Found your first city',text:'Your starting settler can build a city on suitable land. Use Inspect nearby terrain to find a site. Choose Unit orders, then Found city, and confirm the suggested name.',tip:'Found city only appears when the engine permits it.'},
-    {title:'Explore and defend',text:'Choose Move or attack, then a compass direction. Listen to the terrain description before selecting. Unknown tiles may contain surprises. Use Fortify to defend or Wait for later to postpone a unit.',tip:'The original game decides which moves are legal.'},
-    {title:'Manage your cities',text:'Open Empire management, then Your cities. Choose a city to review food, shields and trade. Change production to select what it should build next.',tip:'Food supports growth. Shields contribute to production.'},
-    {title:'Discover technology',text:'Open Empire management, then Research. Select an available advance and confirm it. Science output contributes to discoveries.',tip:'The science council shows progress in beakers.'},
-    {title:'Finish a turn',text:'After your units finish their orders, the End turn choice becomes available. To end it sooner, choose End turn now on the command council and confirm. Other civilizations take their turns before you act again.',tip:'Use Save or load from Empire management to keep your progress.'}
+    {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game waits for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
+    {title:'Practice scanning',practice:'choice',text:'In manual scanning, Space moves to the next choice. In automatic scanning, the highlight moves by itself; Space pauses or resumes if Space Brake is enabled. Enter selects a highlighted choice.',tip:'Select the practice choice to complete this exercise.'},
+    {title:'Confirm or cancel',practice:'confirm',text:'A choice that cannot be undone asks first. "Cancel" is always the first answer, so a slip changes nothing.',tip:'Disband the practice unit, and confirm it.'},
+    {title:'Pick a place on the map',practice:'target',text:'To send a unit far away, choose "Move or attack", then "Go to a farther tile". Tiles are named by their direction from your unit. When there are many, you pick a row first, then a tile in it.',tip:'Send the practice unit to the Hills, 1 north-west.'},
+    {title:'Raise and lower',practice:'stepper',text:'Tax rates change one step at a time. Each choice says what the rate is now and what it will become. In the game, open "Empire management", then "Kingdom", then "Tax Rate".',tip:'Raise the practice tax rate from 40% to 60%.'},
+    {title:'Found your first city',text:'Your starting settler can build a city on suitable land. Choose "Inspect nearby terrain" to hear about the land. To build, choose "Unit orders", then "Found city", then "Found city with default name".',tip:'"Found city" only appears where a city can be built.'},
+    {title:'Explore and defend',text:'Choose "Move or attack", then a direction. Each one names the terrain. Unknown tiles may contain surprises. "Unit orders" lists what the unit can do here, such as "Fortify" to defend, or "Wait" to come back to it later.',tip:'The original game decides which moves are legal.'},
+    {title:'Manage your cities',text:'Open "Empire management", then "Your cities", then a city. "Change production" picks what it builds next. "Worked tiles" moves its citizens to other land.',tip:'Food supports growth. Shields contribute to production.'},
+    {title:'Discover technology',text:'Open "Empire management", then "Research". Select an available advance and confirm it. Science output contributes to discoveries.',tip:'"Civilopedia", in "Empire management", explains every advance.'},
+    {title:'Read your reports',text:'"Empire management" holds "Advisors" and "World reports". "Read whole report" reads everything, or step through it a line at a time. "Close" returns to the game.',tip:'City Status, in Advisors, lists every city and what it is building.'},
+    {title:'Finish a turn',text:'After your units finish their orders, "End turn" becomes available. To end it sooner, choose "End turn now" and confirm. Other civilizations take their turns before you act again.',tip:'Use "Save or load" in "Empire management" to keep your progress.'}
 ]);
+// The lessons' exercises, one for each pattern of the panel: from a state,
+// what is said and the choices, each with the state it leads to ('done' ends
+// it). Nothing reaches the game.
+export function practiceStep(kind,state='start'){
+    if(state==='done')return {say:{choice:'Success! You selected a choice.',confirm:'Success! The unit is disbanded.',target:'Success! The unit is on its way to the Hills.',stepper:'Success! The tax rate is 60%.'}[kind],choices:[]};
+    if(kind==='choice')return {say:'',choices:[['Practice: select me','done']]};
+    if(kind==='confirm')return state==='ask'
+        ?{say:'Disband this unit?',choices:[['Cancel','cancelled'],['Confirm: Disband','done']]}
+        :{say:state==='cancelled'?'Cancelled. Nothing changed; try again.':'',choices:[['Practice: Disband','ask']]};
+    if(kind==='target'){
+        if(state==='north')return {say:'Row 1 north',choices:[['1 north-west — Hills','done'],['1 north-east — Grassland','missed'],['Back to rows','start']]};
+        if(state==='south')return {say:'Row 1 south',choices:[['1 south-west — Plains','missed'],['1 south-east — Forest','missed'],['Back to rows','start']]};
+        return {say:state==='missed'?'That is not the Hills. Try again.':'',choices:[['Row 1 north — 2 tiles','north'],['Row 1 south — 2 tiles','south']]};
+    }
+    const rate=state==='start'?4:+state, at=r=>r===6?'done':String(r);
+    return {say:state==='start'?'':'The practice tax rate is '+rate*10+'%.',choices:[['Tax '+rate*10+'% — raise to '+(rate+1)*10+'%',at(rate+1)],
+        ...(rate>0?[['Tax '+rate*10+'% — lower to '+(rate-1)*10+'%',at(rate-1)]]:[])]};
+}
+// One of the game's text files (bytes) in the switch edition's words:
+// [[as the file has it, as the panel says it]]; a file worded otherwise
+// (the player's own) is left as it is
+export function switchText(bytes,phrases){
+    let text='';
+    for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    const eol=text.includes('\r\n')?'\r\n':'\n';
+    for(const [from,to] of phrases)text=text.split(from.replace(/\n/g,eol)).join(to.replace(/\n/g,eol));
+    return Uint8Array.from(text,c=>c.charCodeAt(0));
+}
 // The hub's shared scanner (src/web/shared, UPSTREAM.md), loaded in the
 // switch edition only, in this order
 export const SHARED_MODULES=Object.freeze(['platform','scan-status-badge','choice-scan','choice-scan-adapter','scan-manager','voice-manager']);
@@ -290,7 +322,7 @@ export async function installSwitch() {
     let p=currentPrefs(),choices=[],signature='',hl={index:-1,parked:false,braked:false};
     manager.subscribe(()=>{p=currentPrefs();});voice.onSettingsChange(()=>{p=currentPrefs();});
     const voiceName=()=>voice.getVoiceDisplayName(voice.getCurrentVoice());
-    let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceDone=false;
+    let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceState='start';
     document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
     panel.innerHTML='<header class="sw-brand"><span>CIVILIZATION II</span><small>SWITCH EDITION</small></header><section class="sw-context"><h1 id="sw-heading">Welcome</h1><p id="sw-detail"></p></section><div id="switch-status" role="status" aria-live="polite" aria-atomic="true"></div><div id="sw-scan-badge"></div><div id="switch-choices" role="group" aria-labelledby="sw-heading"></div><footer id="sw-footer"></footer>';
@@ -308,25 +340,28 @@ export async function installSwitch() {
     const helpView=document.createElement('section');helpView.id='sw-help-view';
     document.body.append(helpView);
     let helpKey='';
-    function openHelp(){helpReturn=menu;helpPage=0;practiceDone=false;signature='';refresh();say(tutorialLessons[0].text);}
+    function openHelp(){helpReturn=menu;helpPage=0;practiceState='start';signature='';refresh();say(tutorialLessons[0].text);}
     function helpChoices(){
         const lesson=tutorialLessons[helpPage];
-        const go=i=>{helpPage=i;signature='';refresh();say(tutorialLessons[i].title+'. '+tutorialLessons[i].text);};
+        const go=i=>{helpPage=i;practiceState='start';signature='';refresh();say(tutorialLessons[i].title+'. '+tutorialLessons[i].text);};
         const result=[{label:'Read lesson',run:()=>say(lesson.title+'. '+lesson.text+' '+lesson.tip)}];
-        if(helpPage===1&&!practiceDone)result.push({label:'Practice: select me',run:()=>{practiceDone=true;signature='';refresh();say('Success! You selected a choice.');}});
-        else if(helpPage<tutorialLessons.length-1)result.push({label:'Next lesson',run:()=>go(helpPage+1)});
+        // (an exercise's choices first; the next lesson stays open to anyone who skips it)
+        if(lesson.practice)for(const [label,next] of practiceStep(lesson.practice,practiceState).choices)result.push({label,run:()=>{
+            practiceState=next;signature='';refresh();
+            const heard=practiceStep(lesson.practice,next).say;if(heard)say(heard);}});
+        if(helpPage<tutorialLessons.length-1)result.push({label:'Next lesson',run:()=>go(helpPage+1)});
         if(helpPage>0)result.push({label:'Previous lesson',run:()=>go(helpPage-1)});
         result.push({label:helpPage===tutorialLessons.length-1?'Finish tutorial':'Exit tutorial',run:()=>{helpPage=-1;menu=helpReturn;signature='';refresh();}});
         return result;
     }
     function renderHelp(){
-        const key=helpPage+':'+practiceDone;if(key===helpKey)return;helpKey=key;helpView.replaceChildren();
+        const key=helpPage+':'+practiceState;if(key===helpKey)return;helpKey=key;helpView.replaceChildren();
         const lesson=tutorialLessons[helpPage];
         const add=(tag,value,cls='')=>{const n=document.createElement(tag);n.textContent=value;n.className=cls;helpView.append(n);return n;};
         add('header','FIELD GUIDE · '+(helpPage+1)+' / '+tutorialLessons.length);
         add('h2',lesson.title);
         add('p',lesson.text);
-        add('p',helpPage===1&&practiceDone?'Success! You selected a choice.':lesson.tip,'sw-help-tip');
+        add('p',lesson.practice&&practiceStep(lesson.practice,practiceState).say||lesson.tip,'sw-help-tip');
         add('footer','Practice does not change your game.');
     }
     let settingsViewKey='';
@@ -756,7 +791,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     ...lines.map(l=>({label:l,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
             }
         }
-        else if(helpPage>=0){key='help:'+helpPage+':'+practiceDone;list=helpChoices();}
+        else if(helpPage>=0){key='help:'+helpPage+':'+practiceState;list=helpChoices();}
         else if(settingsPage){key='settings:'+settingsPage;list=settingsChoices();}
         else if(launch){
             key='start';

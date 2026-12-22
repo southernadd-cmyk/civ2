@@ -1,6 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
-import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel} from '../switch.js';
+import {readFileSync} from 'node:fs';
+import {splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -132,5 +133,50 @@ assert.deepEqual(reportLines([{x:10,y:40,text:'Rome'},{x:12,y:42,text:'Rome'},{x
   assert.equal(c.find(x=>x.label==='Unlock science').choice,20001);
   assert.equal(ratesSummary(r),'Tax 40%, science 60%, luxuries 0% (most 60%). Income 5 gold, upkeep 1 gold, science 7 a turn');
   assert.deepEqual(menuReports([{menu:5,command:0x501,enabled:true},{menu:5,command:0x502,enabled:false},{menu:6,command:0x603,enabled:true}],5).map(i=>i.command),[0x501]);
+}
+// The tutorial (P7). Every exercise can be finished, from any state it reaches
+for(const kind of ['choice','confirm','target','stepper']){
+  const seen=new Set(['start']),todo=['start'];
+  while(todo.length&&seen.size<40)for(const [label,next] of practiceStep(kind,todo.shift()).choices){assert.ok(label);if(!seen.has(next)&&next!=='done'){seen.add(next);todo.push(next);}else seen.add(next);}
+  assert.ok(seen.has('done'),kind+' cannot be finished');
+  assert.match(practiceStep(kind,'done').say,/^Success!/);
+  assert.ok(tutorialLessons.some(l=>l.practice===kind));
+}
+assert.equal(practiceStep('confirm','ask').choices[0][0],'Cancel');
+assert.deepEqual(practiceStep('stepper','5').choices.map(c=>c[1]),['done','4']);
+// The game's hints in the switch edition: the same sections as the original
+// tutorial; no key or mouse instruction left; every choice named in quotes
+// one the panel has (its own labels, the game's menus and orders)
+{
+  const dir=new URL('../../../data/native/text/',import.meta.url);
+  const read=name=>readFileSync(new URL(name,dir),'latin1').replace(/\r\n/g,'\n');
+  const body=t=>t.split('\n').filter(l=>!/^[;@]/.test(l)).join('\n');
+  const sections=t=>t.match(/^@[A-Z0-9_]+$/gm);
+  const own=read('switch/TUTORIAL.TXT'),phrases=JSON.parse(read('switch/phrases.json'));
+  assert.deepEqual(sections(own),sections(read('TUTORIAL.TXT')));
+  const instruction=/\bpress(ing)? '|\bpress [A-Z]\b|\bpress Shift|\bclick|\bmouse\b|arrow\s+keys|\bSPACE bar|\b[A-Z] key\b|'[A-Z]' key|\b(Orders|Kingdom)\s+menu/i;
+  assert.doesNotMatch(body(own),instruction);
+  const source=readFileSync(new URL('../switch.js',import.meta.url),'utf8');
+  const code=source.slice(source.indexOf('// The hub'));   // (past the lessons)
+  const plain=l=>l.replace(/\|.*/,'').replace(/&/g,'').trim().toLowerCase();
+  const known=new Set([...[...code.matchAll(/label:'([^']+)'/g),...code.matchAll(/\[\d,'([^']+)'\]/g)].map(m=>m[1].toLowerCase()),
+    ...read('MENU.TXT').split('\n').map(plain),...read('LABELS.TXT').split('\n').map(plain),
+    ...own.split('\n').filter(l=>l.startsWith('@button=')).map(l=>l.slice(8).toLowerCase()),
+    'read whole report','close','transform to','change to']);
+  const named=(where,text)=>{for(const m of text.matchAll(/"([^"]+)"/g)){
+    const label=m[1].replace(/\s+/g,' ').toLowerCase();
+    assert.ok(known.has(label),where+' names a choice the panel does not have: '+m[1]);}};
+  for(const part of own.split(/\n(?=@[A-Z0-9_]+\n)/))named(part.split('\n')[0],body(part));
+  for(const l of tutorialLessons)named(l.title,l.text+' '+l.tip);
+  for(const [file,list] of Object.entries(phrases)){
+    const before=read(file);
+    for(const [from,to] of list){assert.equal(before.split(from).length,2,file+': not there once: '+from);named(file,to);}
+    // (as the page patches it, with either line end)
+    for(const eol of ['\n','\r\n']){
+      const after=Buffer.from(switchText(Buffer.from(before.replace(/\n/g,eol),'latin1'),list)).toString('latin1').replace(/\r\n/g,'\n');
+      for(const [from,to] of list)assert.ok(!after.includes(from)&&after.includes(to),file+': '+from);
+      if(/DESCRIBE|PEDIA/.test(file))assert.doesNotMatch(after,/\b(Orders|Kingdom)\s+menu/);
+    }
+  }
 }
 console.log('Switch scanner unit tests passed');

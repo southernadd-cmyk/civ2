@@ -319,7 +319,7 @@ assert.equal(cycleSetting(5000,[1000,2000,3000,4000,5000]),1000);
 assert.equal(cycleSetting(false,[false,true]),true);
 assert.equal(cycleSetting('unknown',['off','chosen','auto']),'off');
 
-assert.equal(tutorialLessons.length,7);
+assert.equal(tutorialLessons.length,11);
 assert.equal(tutorialLessons[1].title,'Practice scanning');
 assert.ok(tutorialLessons.every(l=>l.title&&l.text&&l.tip));
 

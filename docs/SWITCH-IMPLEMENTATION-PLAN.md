@@ -79,10 +79,11 @@ In switch mode the game's own popups and windows stay hidden behind the panel (f
 
 ## 5. Tutorial rewrite
 
-The game's hints come from `data/native/text/TUTORIAL.TXT` (OpenCiv2's own text, 104 sections). They tell the player to press keys and use menus ("press 'b', or pick 'Build New City' in the ORDERS menu").
+The game's hints come from `data/native/text/TUTORIAL.TXT` (OpenCiv2's own text, 31 sections). They tell the player to press keys and use menus ("press 'b', or pick 'Build New City' in the ORDERS menu").
 
 - Write **`data/native/text/switch/TUTORIAL.TXT`**, with the same section names and the same events. Every instruction names the panel's choices instead, for example: "To found it here, choose **Unit orders**, then **Found city**."
 - The page installs it in place of `TUTORIAL.TXT` when `?switch=1`. The keyboard and mouse game keeps its own.
+- `data/native/text/switch/phrases.json` words the key and mouse instructions of the other files (`GAME`, `PEDIA`, `DESCRIBE`, `LABELS`) as the panel's choices, phrase by phrase. `switch-unit.mjs` checks each phrase is still in its file and that every choice named in quotes exists. English only: a translation (`data/native/lang`) keeps its own wording.
 - Audit `GAME.TXT` for other key and mouse instructions shown during play ("press Enter", "click") and give the switch edition its own wording for those sections the same way.
 - Fold the panel's 7 lessons into the same voice. The interactive tutorial practises the patterns: a choice list, a confirmation, a map target, a stepper.
 - Wording is written last for each area, once that area's panel labels are final, so the tutorial never names a choice that doesn't exist.

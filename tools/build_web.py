@@ -190,7 +190,7 @@ def write_languages():
 
 
 def write_texts():
-    """data/text/<NAME>.TXT.gz and data/text/index.json (their names)."""
+    """data/text/<NAME>.TXT.gz, data/text/index.json (their names) and data/text/switch/."""
     src = os.path.join(ROOT, 'data', 'native', 'text')
     out = os.path.join(OUT, 'data', 'text')
     os.makedirs(out, exist_ok=True)
@@ -201,10 +201,17 @@ def write_texts():
             with open(s, 'rb') as i, gzip.open(d, 'wb', 9) as o:
                 shutil.copyfileobj(i, o)
     for f in os.listdir(out):
-        if f != 'index.json' and f[:-3] not in names:
+        if f not in ('index.json', 'switch') and f[:-3] not in names:
             os.remove(os.path.join(out, f))
     with open(os.path.join(out, 'index.json'), 'w') as f:
         json.dump(names, f)
+    # (the switch edition's: its tutorial and its wording of key and mouse
+    # instructions, fetched with ?switch=1 only)
+    os.makedirs(os.path.join(out, 'switch'), exist_ok=True)
+    with open(os.path.join(src, 'switch', 'TUTORIAL.TXT'), 'rb') as i, \
+            gzip.open(os.path.join(out, 'switch', 'TUTORIAL.TXT.gz'), 'wb', 9) as o:
+        shutil.copyfileobj(i, o)
+    shutil.copy(os.path.join(src, 'switch', 'phrases.json'), os.path.join(out, 'switch', 'phrases.json'))
 
 
 def write_sounds():

@@ -5,7 +5,7 @@
 
 import {MemFS} from './wasi.js';
 import {runGame, smallScreen} from './host.js';
-import {installSwitch} from './switch.js';
+import {installSwitch, switchText} from './switch.js';
 installSwitch();
 import {openStore} from './store.js';
 import {unzip, unzipBlob} from './zip.js';
@@ -765,7 +765,18 @@ function siteFiles(keys, hd) {
     const maps = siteJson('data/maps/index.json').then((names) => all(names, (n) => siteBytes('data/maps/' + n)));
     for (const p of [texts, sounds, fonts, maps])
         p.catch(() => {});
-    return {art, texts, sounds, fonts, maps};
+    // (the switch edition: its tutorial, and its wording of the other texts'
+    // key and mouse instructions; null where they could not be fetched)
+    const switchTexts = new URLSearchParams(location.search).get('switch') === '1'
+        ? Promise.all([siteGz('data/text/switch/TUTORIAL.TXT.gz'), fetch('data/text/switch/phrases.json')
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('phrases.json: ' + r.status))))])
+            .then(([tutorial, phrases]) => ({tutorial, phrases}))
+            .catch((e) => {
+                console.warn('Switch edition texts:', e);
+                return null;
+            })
+        : Promise.resolve(null);
+    return {art, texts, sounds, fonts, maps, switchTexts};
 }
 
 // OpenCiv2's own music and wonder movies the game will have (hd: all of
@@ -989,7 +1000,12 @@ async function play(store) {
     const [entries, [fonts, fontsAa]] = await Promise.all([keptFiles(store), site.fonts]);   // (fontsAa: [[name, size]])
     // (read again at a next start: the game writes into these files)
     keptChanged();
+    // (the switch edition's tutorial replaces the player's own too, in this
+    // visit only: their file stays as it is where it is kept)
+    const switchTexts = await files.switchTexts;
     for (const [k, v] of entries) {
+        if (switchTexts && k.toUpperCase() === 'TUTORIAL.TXT')
+            continue;
         if (v.lazy)
             fs.putLazy(GAME + '/' + k, v.size, v.mtime, () => store.get(k).then((r) => r.data));
         else
@@ -1011,7 +1027,9 @@ async function play(store) {
     // (data/text: the game reads them where it has none of its own)
     try {
         for (const [n, b] of await files.texts)
-            fs.put(DATA + '/text/' + n, b);
+            fs.put(DATA + '/text/' + n, switchTexts && switchTexts.phrases[n] ? switchText(b, switchTexts.phrases[n]) : b);
+        if (switchTexts)
+            fs.put(DATA + '/text/TUTORIAL.TXT', switchTexts.tutorial);
     } catch (e) {
         console.warn('OpenCiv2 texts:', e);
     }

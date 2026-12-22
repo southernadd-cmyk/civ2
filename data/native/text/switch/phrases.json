@@ -1,0 +1,31 @@
+{
+ "GAME.TXT": [
+  ["Revolution: choose \"Revolution\" from the Kingdom menu. Expect a\nshort spell", "Revolution: open \"Empire management\", then \"Kingdom\",\nthen \"Revolution\". Expect a short spell"],
+  ["press the 'H' key or choose the 'Set Home City' order.", "choose \"Unit orders\", then \"Set Home City\"."]
+ ],
+ "PEDIA.TXT": [
+  ["start a Revolution by choosing\nRevolution from the Kingdom menu.", "start a Revolution: open\n\"Empire management\", then \"Kingdom\", then \"Revolution\"."]
+ ],
+ "LABELS.TXT": [
+  ["Click mouse to continue...", "Press your switch to continue..."]
+ ],
+ "DESCRIBE.TXT": [
+  ["press Shift+D or choose Disband from the Orders menu", "choose \"Unit orders\", then \"Disband\""],
+  ["fortify with the F key or with Fortify in the Orders menu", "fortify with \"Unit orders\", then \"Fortify\""],
+  ["press the F key or choose Build Fortress from the Orders menu", "choose \"Unit orders\", then \"Build Fortress\""],
+  ["irrigate with the I key or Build Irrigation in the Orders menu", "irrigate with \"Unit orders\", then \"Build Irrigation\""],
+  ["which you adjust with Change Tax Rate in the Kingdom menu", "which you adjust with \"Empire management\", \"Kingdom\", then \"Tax Rate\""],
+  ["dig mines with the M key or Build Mine in the Orders menu", "dig mines with \"Unit orders\", then \"Build Mines\""],
+  ["press Shift+P or choose Pillage from the Orders menu", "choose \"Unit orders\", then \"Pillage\""],
+  ["with the P key or Clean Up Pollution in the Orders menu", "with \"Unit orders\", then \"Clean Up Pollution\""],
+  ["with the R key or Build Railroad in the Orders menu", "with \"Unit orders\", then \"Build Railroad\""],
+  ["build roads with the R key, or with Build Road from the Orders menu", "build roads with \"Unit orders\", then \"Build Road\""],
+  ["using Change Tax Rate in the Kingdom menu. Scientists", "using \"Empire management\", \"Kingdom\", then \"Tax Rate\". Scientists"],
+  ["press the S key or choose Sentry from the Orders menu", "choose \"Unit orders\", then \"Sleep\""],
+  ["using Change Tax Rate in the Kingdom menu. Tax Men", "using \"Empire management\", \"Kingdom\", then \"Tax Rate\". Tax Men"],
+  ["with Change Tax Rate in the Kingdom menu. Trade is", "with \"Empire management\", \"Kingdom\", then \"Tax Rate\". Trade is"],
+  ["use Transform in the Orders menu", "choose \"Unit orders\", then the \"Transform to\" or \"Change to\" order"],
+  ["press E, or pick Airbase in the Orders menu", "choose \"Unit orders\", then \"Build Airbase\""],
+  ["press L, or use the Airlift command in the Orders menu", "choose \"Unit orders\", then \"Airlift\""]
+ ]
+}
