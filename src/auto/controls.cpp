@@ -83,6 +83,39 @@ void Control::destroy()
   return;
 }
 
+/* (port) The words each button was made with, for the switch edition's panel:
+   the game draws them into the button's picture and keeps no text. The latest
+   buttons made; a button made again at the same place takes its own slot. */
+static struct { const Button *button; char label[64]; } button_labels[128];
+static int button_labels_next;
+
+static void button_label_keep(const Button *button,const char *label)
+
+{
+  int i;
+
+  for (i = 0; i < 128 && button_labels[i].button != button; i++) {
+  }
+  if (i == 128) {
+    i = button_labels_next;
+    button_labels_next = (button_labels_next + 1) % 128;
+  }
+  button_labels[i].button = button;
+  snprintf(button_labels[i].label,sizeof button_labels[i].label,"%s",label ? label : "");
+}
+
+const char *button_label_made(const Button *button);
+const char *button_label_made(const Button *button)
+
+{
+  for (int i = 0; i < 128; i++) {
+    if (button_labels[i].button == button) {
+      return button_labels[i].label;
+    }
+  }
+  return "";
+}
+
 /* 0040f680 auto */
 void Button::create(Wnd *parent,i32 ctrl_id,RECT *rect,const char *label)
 
@@ -96,6 +129,7 @@ void Button::create(Wnd *parent,i32 ctrl_id,RECT *rect,const char *label)
   init(parent,6,ctrl_id,rect);
   on_click = 0;
   new_hwnd = button_create_hwnd((int *)rect,this,label,1,(GameFont *)font);
+  button_label_keep(this,label);
   hwnd = new_hwnd;
   is_enabled = 1;
   return;
