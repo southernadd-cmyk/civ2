@@ -57,7 +57,7 @@ assert.equal(matchesSwitchCommand(request,1,4,0,42,12,12),false);
 assert.equal(matchesSwitchCommand(request,2,4,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(request,1,5,0,42,10,12),false);
 assert.equal(matchesSwitchCommand(null,1,4,0,42,10,12),false);
-import {defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting, tutorialLessons, choiceCapacity} from '../switch.js';
+import {defaults, preferences, tileLabel, citySummary, productionLabel, researchLabel, productionCommand, battleLabel, healthLabel, dialogSummary, dialogText, messagePart, empireReports, compassTiles, unitCondition, cityResources, researchProgress, empireMetrics, empireRates, cycleSetting, tutorialLessons, choiceCapacity} from '../switch.js';
 assert.equal(citySummary({name:'Rome',size:2,x:10,y:12,food:3,shields:4,trade:5,science:6,tax:7}),'Rome, population 2, tile 10, 12, food stored 3, shields stored 4, trade 5, science 6, tax 7');
 assert.equal(tileLabel({x:1,y:1,terrain:-1,river:false}),'Tile 1, 1: Unexplored');
 assert.equal(tileLabel({x:1,y:1,terrain:3,river:true}),'Tile 1, 1: Forest, river');
@@ -320,7 +320,15 @@ assert.equal(productionCommand(2,-6),1606);
 assert.equal(battleLabel({name:'Warriors',attacking:false,won:true,x:4,y:6}),'Warriors defended at tile 4, 6 and won the battle.');
 assert.equal(healthLabel({name:'Settlers',hp:8,maxHp:10,moves:3}),'Settlers, health 8 of 10, movement remaining 3 engine points');
 
-assert.equal(dialogSummary({title:'Diplomacy',text:['A treaty is offered','Choose your response']}),'Diplomacy. A treaty is offered. Choose your response');
+assert.equal(dialogSummary({title:'Diplomacy',text:['A treaty is offered','Choose your response']}),'Diplomacy. A treaty is offered Choose your response');
+assert.equal(dialogSummary({title:'How It All Began . . .',text:['Caesar, you are now ruler of the Romans. Long','may you reign! Your','people have learned:','\n','Pottery','\n','\n','Alphabet','\n']}),'How It All Began . . . Caesar, you are now ruler of the Romans. Long may you reign! Your people have learned: Pottery. Alphabet');
+assert.equal(dialogText({title:'T',text:['Long','may you reign!','\n','','\n','\n','Pottery','\n']}),'Long may you reign!\nPottery');
+{
+    const text='one two three\nfour five', parts=[];
+    for(let at=0;at<text.length;){const to=messagePart(text,at,t=>t.trim().length<=9);parts.push(text.slice(at,to).trim());at=to;}
+    assert.deepEqual(parts,['one two','three','four five']);
+    assert.equal(messagePart('immeasurable words',0,()=>false),12);
+}
 assert.equal(dialogSummary({title:'',text:[]}),'Game message');
 
 const empire=empireReports({name:'Romans',government:'Despotism',year:-4000,gold:50,cityCount:2,population:4,unitsCount:3,military:2,attack:3,defense:4,tax:2,science:5,trade:7,taxRate:40,scienceRate:50,advancesCount:3});

@@ -310,7 +310,19 @@ export function dialogChoiceLabel(c,edits=[],names=null){
     if(c.index===10002&&names&&edits.some((e,i)=>names[i]!==e.initial))return 'Accept: '+names.join(', ');
     return c.label;
 }
-export function dialogSummary(d){return [d.title?dialogHeading(d):"",...d.text].filter(Boolean).join('. ')||'Game message';}
+// A message's paragraphs: the game's lines run on, "\n" between the ones that stand alone
+export function messageParagraphs(lines){return (lines||[]).map(l=>l==='\n'?l:l.trim()).join(' ').split('\n').map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);}
+// Said aloud, a full stop only where a part ends without a mark of its own
+export function spokenParts(parts){return parts.filter(Boolean).map((s,i,all)=>i<all.length-1&&!/[.!?:;,\u2026]["')]?$/.test(s)?s+'.':s).join(' ');}
+export function dialogText(d){return messageParagraphs(d.text).join('\n');}
+export function dialogSummary(d){return spokenParts([d.title?dialogHeading(d):'',...messageParagraphs(d.text)])||'Game message';}
+// The part of a long message from a character on that fits, ending between words
+export function messagePart(text,from,fits){
+    const ends=[...text.slice(from).matchAll(/\s+|$/g)].map(m=>from+m.index).filter(e=>e>from);
+    let lo=0,hi=ends.length-1;
+    while(lo<hi){const mid=(lo+hi+1)>>1;if(fits(text.slice(from,ends[mid])))lo=mid;else hi=mid-1;}
+    return ends[lo]??text.length;
+}
 export function empireMetrics(e){return [['Treasury',e.gold],['Cities',e.cityCount],['Population',e.population*10000],['Military units',e.military],['Science',e.science],['Trade',e.trade]];}
 export function empireRates(e){return [['Tax',e.taxRate],['Science',e.scienceRate],['Luxury',100-e.taxRate-e.scienceRate]];}
 export function empireReports(e){return [
@@ -700,6 +712,12 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 /* the map target outlined on the real map */
 #sw-targets{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4;}
 #sw-targets polygon{fill:rgba(244,201,107,.28);stroke:#f4c96b;stroke-width:3;}
+/* a game message: once, in all the room its choices leave */
+.sw-message #switch-panel{grid-template-rows:auto minmax(0,1fr) auto auto auto;}
+.sw-message .sw-context{display:flex;flex-direction:column;min-height:0;}
+.sw-message .sw-context p{display:block;flex:1 1 0;min-height:0;max-height:none;overflow:hidden;white-space:pre-line;color:#e4eaee;font-size:clamp(15px,min(1.7vw,3vh),26px);line-height:1.35;}
+.sw-message #switch-choices{grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);}
+@media(max-width:760px) and (max-height:760px) and (orientation:portrait){.sw-message #switch-panel{grid-template-rows:minmax(0,1fr) auto auto auto;}}
 /* the name picker: its choices, more on a page, two to a row, so each keeps its size */
 .sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,72px);}
 .sw-dense #switch-choices>button{font-size:clamp(15px,min(1.7vw,2.9vh),24px);}
@@ -740,7 +758,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         return list;
     }
     // (the name picker: {field, text, group}; the edit dialog's names)
-    let picker=null, names=[], shownScreen='';
+    let picker=null, names=[], shownScreen='', message={from:0,to:0,more:false}, heldAnnouncement='';
     // (the map target selector: its kind, the menu to go back to, the row chosen)
     let targetKind='goto', targetReturn='orders', targetRow=null;
     function openTargets(kind,back){targetKind=kind;targetReturn=back;targetRow=null;menu='target';signature='';refresh();}
@@ -763,7 +781,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         // (before the game has a map, e.g. while setting up a game: the title art, not the game's bare desktop)
         document.documentElement.classList.toggle('sw-setup',!launch&&!window.civ2SwitchView);
         const battles=window.civ2SwitchBattles||[], health=window.civ2SwitchHealth, turn=window.civ2SwitchTurn;
-        let announcement='';
+        let announcement=heldAnnouncement;heldAnnouncement='';
         if(turn){const t=turn.turn+':'+turn.human;if(t!==lastTurn){lastTurn=t;announcement=turn.human?'Your turn '+turn.turn:'Other civilizations taking their turns';}}
         if(battles.length&&battles.at(-1).serial>lastBattle){lastBattle=battles.at(-1).serial;announcement=battleLabel(battles.at(-1));}
         const nativeDialog=window.civ2SwitchDialog, gameWindow=nativeDialog?null:window.civ2SwitchWindow;
@@ -771,7 +789,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(nativeDialog){
             key='native-dialog:'+nativeDialog.id;
-            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=dialogSummary(nativeDialog);picker=null;
+            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=dialogSummary(nativeDialog);picker=null;message={from:0,to:0,more:false};
                 names=(nativeDialog.edits||[]).map(e=>e.initial);}
             const edits=nativeDialog.edits||[], again=()=>{signature='';refresh();};
             if(picker){
@@ -791,8 +809,10 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                     {label:number?'Delete last number':'Delete last letter',run:()=>{picker.text=picker.text.slice(0,-1);say(picker.text||'empty');again();}},
                     {label:'More…',run:()=>{picker.more=true;again();}}];
             }else list=[{label:'Read message',run:()=>say(dialogSummary(nativeDialog))},
+                // (a message longer than the panel has room for: its next part, then its start again)
+                ...(message.more?[{label:'More of the message',run:()=>{const all=dialogText(nativeDialog);message.from=message.to<all.length?message.to:0;fitMessage(all);say(detail.textContent);}}]:[]),
                 // (the advisor's advice the game showed beside this decision)
-                ...(nativeDialog.note?[{label:"Read advisor's advice",run:()=>say(nativeDialog.note.title+'. '+nativeDialog.note.text.join(' '))}]:[]),
+                ...(nativeDialog.note?[{label:"Read advisor's advice",run:()=>say(spokenParts([nativeDialog.note.title,...messageParagraphs(nativeDialog.note.text)]))}]:[]),
                 // (each edit field: its text, changed with the name picker)
                 ...edits.map((e,i)=>({label:'Change '+(e.label.replace(/:$/,'')||'name')+': '+(names[i]||'empty'),run:()=>{picker={field:i,text:'',group:-1,more:false};again();}})),
                 ...nativeDialog.choices.map(c=>({label:dialogChoiceLabel(c,edits,names),run:()=>{
@@ -1062,6 +1082,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         // (a page holds what choiceCapacity says plus its Next page)
         const dense=!d&&!globalMenu&&!!nativeDialog&&!!picker;
         document.documentElement.classList.toggle('sw-dense',dense);
+        // (a game message: shown once, whole, above its choices)
+        const messageShown=!d&&!!nativeDialog&&!picker;
+        document.documentElement.classList.toggle('sw-message',messageShown);if(!messageShown)detail.style.fontSize='';
         const capacity=(dense?pickerCapacity(window.innerHeight):choiceCapacity(window.innerHeight))+1;
         const paged=pageChoices(list,capacity,displayPage),pages=paged.pages;displayPage=paged.page;
         list=paged.items;
@@ -1104,7 +1127,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit
@@ -1112,14 +1135,39 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const screen=d||nativeDialog||gameWindow?'':[menu,unitKey,state?.turn,state?.phase,globalMenu,settingsPage,helpPage,launch,displayPage,capacity,...list.map(c=>c.label)].join('|');
         const kept=!!screen&&screen===shownScreen&&!!signature;shownScreen=screen;
         if(kept)signature=key;
-        if(key===signature){choices.forEach((c,i)=>{c.run=list[i].run;c.tiles=list[i].tiles;});if(announcement){status.textContent=announcement;say(announcement);}return;}
+        if(key===signature){choices.forEach((c,i)=>{c.run=list[i].run;c.tiles=list[i].tiles;});if(messageShown)fitMessage(dialogText(nativeDialog));if(announcement)announce(announcement);return;}
         signature=key;choices=list;hl={index:-1,parked:false,braked:false};buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});
         fitChoices();
+        if(messageShown&&!fitMessage(dialogText(nativeDialog))&&!message.more){message.more=true;signature='';heldAnnouncement=announcement;return refresh();}
         // (the scanner's items: one per choice, its label as its identity)
         const seen=new Map();
         scanner.sync({key:signature,items:choices.map(c=>{const n=(seen.get(c.label)||0)+1;seen.set(c.label,n);return {id:n>1?c.label+' ('+n+')':c.label,label:c.label,element:c.button,choice:c};})});
-        paint();if(announcement){status.textContent=announcement;say(announcement);}
+        paint();if(announcement)announce(announcement);
+    }
+    function readyText(){return hl.parked?'Parked — Enter to resume':'Ready — '+(p.autoScan?'automatic scan':'Space to scan');}
+    // The status line: words the panel already shows are said, not shown again
+    function announce(text){
+        const shown=document.documentElement.classList.contains('sw-message')||(heading.textContent+' '+detail.textContent).includes(text);
+        if(shown)status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:text}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:readyText()}));
+        else status.textContent=text;
+        say(text);
+    }
+    // A message in the room above its choices: its text made smaller as far as
+    // stays readable, then a part at a time. True when all of it shows.
+    function fitMessage(text){
+        const fits=t=>{detail.textContent=t;return detail.scrollHeight<=detail.clientHeight+1;};
+        const key=text+'|'+message.from+'|'+message.more+'|'+panel.clientWidth+'x'+panel.clientHeight+'|'+detail.clientHeight;
+        if(message.key===key&&message.shown!==undefined){detail.textContent=message.shown;return message.from===0&&message.to>=text.length;}
+        detail.style.fontSize='';
+        const least=Math.min(15,parseFloat(getComputedStyle(detail).fontSize));
+        if(!message.more)for(let size=parseFloat(getComputedStyle(detail).fontSize);size>least&&!fits(text);)detail.style.fontSize=(size=Math.max(least,size-1))+'px';
+        else detail.style.fontSize=least+'px';
+        if(!message.from&&fits(text))message.to=text.length;
+        else message.to=messagePart(text,message.from,t=>fits(t.trim()));
+        detail.textContent=message.shown=text.slice(message.from,message.to).trim();
+        message.key=key;
+        return message.from===0&&message.to>=text.length;
     }
     // A long choice's text made smaller until all of it shows, with the
     // highlight's own words counted in, so it does not change as it is scanned
@@ -1134,7 +1182,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             b.classList.toggle('switch-focus',focused);
         }
     }
-    window.addEventListener('resize',fitChoices);
+    window.addEventListener('resize',()=>{fitChoices();if(document.documentElement.classList.contains('sw-message')){message={from:0,to:0,more:false};signature='';}});
     // The highlighted target, outlined on the real map (the game's screen
     // drawn into #screen, scaled: its tile boxes are in the game's pixels)
     const targetLayer=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1150,7 +1198,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             return poly;
         }));
     }
-    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=(hl.parked?'Parked — Enter to resume':'Ready — '+(p.autoScan?'automatic scan':'Space to scan'));}
+    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=readyText();}
     // (settings changed here are the hub's: one set for every hub game on this site)
     function change(patch){const q=splitSettings(patch);manager.updateSettings(q.scan);voice.updateSettings(q.voice);p=currentPrefs();paint();}
     // The hub's shared scanner: scanning, Space brake, parking, wait for speech

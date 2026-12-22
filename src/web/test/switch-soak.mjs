@@ -67,7 +67,11 @@ try {
         phase:s?.phase,turn:s?.turn,unit:s?.unit?.id,canFound:!!w.civ2SwitchCanFound,cities:(w.civ2SwitchCities||[]).length,
         dialog:g?{id:g.id,title:g.title}:null,window:v?{kind:v.kind,report:v.report}:null,
         fit:d.documentElement.scrollWidth<=w.innerWidth&&d.documentElement.scrollHeight<=w.innerHeight&&r.left>=-1&&r.top>=-1&&r.right<=w.innerWidth+1&&r.bottom<=w.innerHeight+1,
-        cut:bs.filter(b=>{const x=b.getBoundingClientRect();return x.height<20||x.bottom>r.bottom+1||x.right>r.right+1||b.scrollHeight>b.clientHeight+3||b.scrollWidth>b.clientWidth+3;}).map(b=>b.textContent),
+        cut:bs.filter(b=>{const x=b.getBoundingClientRect();return x.height<20||x.bottom>r.bottom+1||x.right>r.right+1||b.scrollHeight>b.clientHeight+3||b.scrollWidth>b.clientWidth+3;}).map(b=>b.textContent).concat((()=>{
+          // (a game message: all its text showing, and not a second time in the status line)
+          const t=d.querySelector('#sw-detail'),q=d.querySelector('#switch-status');
+          if(!d.documentElement.classList.contains('sw-message')||!t.textContent)return [];
+          return [...(t.scrollHeight>t.clientHeight+1?['message text: '+t.textContent]:[]),...((q.querySelector('[aria-hidden]')||q).textContent.includes(t.textContent)?['message shown twice']:[])];})()),
         spoken:w.__spoken||[],errors:w.__swErrors||[]};})()`;
     const snap = () => evaluate(SNAP).catch(() => null);
     const shot = async (what) => {

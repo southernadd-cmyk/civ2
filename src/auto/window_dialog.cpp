@@ -17,6 +17,17 @@ extern "C" __attribute__((import_module("host"),import_name("host_switch_note_be
 int host_switch_note_begin(const char *title);
 extern "C" __attribute__((import_module("host"),import_name("host_switch_note_line")))
 void host_switch_note_line(const char *text);
+/* A dialog's line told to the panel.  As draw_wrapped_text has it, lines run
+   on into one paragraph, but for those begun with ^ (or placed at a point),
+   each on its own: a "\n" before and after. */
+static void switch_tell_line(const DialogLine *line,void (*tell)(const char *))
+{
+  if(!line->text) return;
+  const bool own=(line->flags_byte&3)!=0 || line->x>=1;
+  if(own) tell("\n");
+  tell((const char *)line->text);
+  if(own) tell("\n");
+}
 // A checkbox option's state (on publishing and on each toggle)
 extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_check")))
 void host_switch_dialog_check(int index,int checked);
@@ -4401,7 +4412,7 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
             mirrored=true;
             switch_mirrored_dialog=this;
             for(DialogLine *line=line_list;line;line=line->next)
-              if(line->text) host_switch_dialog_text((const char *)line->text);
+              switch_tell_line(line,host_switch_dialog_text);
             int index=0;
             for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
               if(!(opt->flags&1)) {
@@ -4515,7 +4526,7 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
     else if (game.multiplayer==0 && (style_flags & 8) && !option_count && line_list && surf_wnd &&
              host_switch_note_begin(title_text?(const char *)title_text:"Advice")) {
       for(DialogLine *line=line_list;line;line=line->next)
-        if(line->text) host_switch_note_line((const char *)line->text);
+        switch_tell_line(line,host_switch_note_line);
       if(NativeWindow *w=surf_wnd->window.get_window()) ShowWindow(w->hwnd,SW_HIDE);
     }
 #endif
