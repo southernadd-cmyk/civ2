@@ -490,7 +490,33 @@ static bool switch_command_run(int phase);
 // (the host takes it only on a test page). To look at the room, Kingdom's
 // own Throne Room.
 static bool switch_throne(int cmd) {
-  if (game.multiplayer != 0 || cmd != 26) return false;
+  if (game.multiplayer != 0) return false;
+  int civ = *(i8 *)&human_civ;
+  // (27, 28: a spaceship ready to launch, and the first city's view, to look
+  // at on a test page; every nation is as it was afterwards)
+  if (cmd == 27) {
+    static u8 kept[sizeof civs];
+    static const i16 parts[6] = {15,1,1,1,1,1};
+    auto first = game.first_launch_turn;
+    memcpy(kept,&civs,sizeof civs);
+    for (int i=0; i<6; ++i) civs[civ].spaceship_parts[i] = parts[i];
+    civs[civ].spaceship_flags = SHIP_EXISTS;
+    switch_state(0);
+    int shown = spaceship_wnd_run(civ);
+    memcpy(&civs,kept,sizeof civs);
+    game.first_launch_turn = first;
+    return shown != 0;
+  }
+  if (cmd == 28) {
+    for (int i=0; i<game.num_cities; ++i)
+      if (cities[i].id && cities[i].owner == civ) {
+        switch_state(0);
+        cityview_open(i);
+        return true;
+      }
+    return false;
+  }
+  if (cmd != 26) return false;
   switch_state(0);
   throneroom_show_upgrade(*(i8 *)&human_civ);
   return true;
@@ -513,7 +539,7 @@ static bool switch_command_run(int phase) {
     if (cmd >= 100000 && cmd < 100000 + 0x1000) return switch_menu_run(phase, cmd - 100000);
     if (cmd >= SWITCH_CITY && cmd < SWITCH_CITY_END) return switch_city_run(cmd);
     if(cmd==14 || cmd==15) return switch_save(cmd);
-    if(cmd==26) return switch_throne(cmd);
+    if(cmd>=26 && cmd<=28) return switch_throne(cmd);
     if(cmd>=1000) return switch_economy(cmd);
     if (cmd != 12) return false;
     // End the human turn as well as the input wait. Clearing the blink
@@ -551,7 +577,7 @@ static bool switch_command_run(int phase) {
     switch_state(1);
     return true;
   }
-  if (cmd == 26) return switch_throne(cmd);
+  if (cmd >= 26 && cmd <= 28) return switch_throne(cmd);
   // Unit orders still need movement left; browsing, saving and economy do not.
   if (cmd >= 1 && cmd <= 13 && unit_moves_left(slot) <= 0) { switch_reason = SWITCH_NO_MOVES; return false; }
   if(cmd==14 || cmd==15) return switch_save(cmd);

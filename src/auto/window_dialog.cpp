@@ -3958,7 +3958,8 @@ extern "C" void (*plat_draw_text_hook)(HDC dc,const char *text,int len,int x,int
 // (the surface being read: a picture still loading lets other windows paint
 // in the middle of its drawing, and their text is not the page's)
 static HDC switch_text_dc=0;
-enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3, SWITCH_WINDOW_PEDIA=4 };
+enum { SWITCH_WINDOW_REPORT=1, SWITCH_WINDOW_TAX=2, SWITCH_WINDOW_THRONE=3, SWITCH_WINDOW_PEDIA=4,
+       SWITCH_WINDOW_SHIP=5, SWITCH_WINDOW_SCENE=6 };
 // The Civilopedia: its list (each entry a choice, 200000 + its place), an
 // entry's page (its text as drawn, the page drawn again as the game draws
 // it when it opens), its description (the text of its edit field, by
@@ -4090,11 +4091,32 @@ static void switch_window_text(HDC dc,const char *text,int len,int x,int y) {
   memcpy(buf,text,len); buf[len]=0;
   host_switch_window_text(x,y,buf);
 }
+// The spaceship: its title, parts and statistics as the game writes them;
+// Launch (1) where the game offers it, Close (0)
+static void switch_ship_publish(SpaceshipWindow *ship) {
+  static char line[256];
+  int civ=(int)ship->ship_civ,y=0,n=0;
+  snprintf(line,sizeof line,"%s",(const char *)civ_name_plural(civ));
+  host_switch_window_text(0,y,line); y+=20;
+  const char *const parts[2]={(const char *)ship->stats_text,(const char *)ship->success_text};
+  for(int i=0;i<2;++i)
+    for(const char *p=parts[i];;++p) {
+      if((u8)*p>=' ' && *p!='^'){ if(n<(int)sizeof line-1)line[n++]=*p; continue; }
+      line[n]=0;
+      if(n>0){host_switch_window_text(0,y,line); y+=20;}
+      n=0;
+      if(!*p)break;
+    }
+  if(ship->launch_state==1)host_switch_window_button(1,6,"Launch",1,0,0,0);
+  host_switch_window_button(0,6,"Close",1,0,0,0);
+}
 // (the controls of a window: buttons as choices, scroll bars as Up and Down)
 static void switch_window_controls(Wnd *w) {
   int index=0;
   for(Control *c=(Control *)w->control_list; c && index<32; c=(Control *)c->next_ctrl, ++index) {
-    if(!c->hwnd)continue;
+    // (a button the game has hidden, e.g. the other of the Defense
+    // Minister's Statistics and Casualties, is no choice)
+    if(!c->hwnd || !(GetWindowLongA((HWND)(uptr)c->hwnd,GWL_STYLE)&WS_VISIBLE))continue;
     if(c->ctrl_type==6) {
       // (the label as the button was made with it; its own enabled state)
       char label[128]={0};
@@ -4105,6 +4127,12 @@ static void switch_window_controls(Wnd *w) {
         CtrlNotifyFn fn=((Button *)c)->on_click;
         if(fn==(CtrlNotifyFn)advisor_on_close_clicked)strcpy(label,"Close");
         else if(fn==(CtrlNotifyFn)taxrate_on_ok_clicked)strcpy(label,"OK");
+        else if(fn==(CtrlNotifyFn)defense_minister_on_toggle_view)
+          snprintf(label,sizeof label,"%s",(const char *)label_string(label_table.string_ids[c->ctrl_id==0x65?0x159:0x158]));
+        else if(fn==(CtrlNotifyFn)intel_report_on_cities_clicked)
+          snprintf(label,sizeof label,"%s",(const char *)label_string(label_table.string_ids[0xc5]));
+        else if(fn==(CtrlNotifyFn)hall_of_fame_on_clear_clicked)
+          snprintf(label,sizeof label,"%s",(const char *)label_string(label_table.string_ids[0x1be]));
         else snprintf(label,sizeof label,"Button %d",index+1);
       }
       host_switch_window_button(index,6,label,((Button *)c)->is_enabled!=0,0,0,0);
@@ -4150,12 +4178,24 @@ void switch_poll_window(ModalMenuWindow *window) {
   else if(taxrate_wnd.active && taxrate_wnd.dlg && window==(ModalMenuWindow *)&taxrate_wnd.dlg->window)kind=SWITCH_WINDOW_TAX;
   else if(throneroom_wnd && window==(ModalMenuWindow *)&throneroom_wnd->throne_surface_wnd.window)kind=SWITCH_WINDOW_THRONE;
   else if(window==switch_pedia_window() && !pedia_wnd.closed)kind=SWITCH_WINDOW_PEDIA;
-  if(!kind)return;
+  // Any other window the game waits on (the city view, a film, the end of the
+  // game): its picture beside the panel and Continue, which ends it as a key
+  // does; without it a switch user could not leave. (A dialog is answered by
+  // its own mirror, never here.)
+  else if(dialog_state.active && dialog_state.active->surf_wnd && window==&dialog_state.active->surf_wnd->window)return;
+  else {
+    SpaceshipWindow *ship=spaceship_launch_sprite_xs_block.spaceship_wnd;
+    kind=ship && window==&ship->surface_wnd.window ? SWITCH_WINDOW_SHIP : SWITCH_WINDOW_SCENE;
+  }
   if(shown!=window){shown=window;dirty=1;}
   if(dirty) {
     dirty=0;
     host_switch_window_begin(kind,kind==SWITCH_WINDOW_REPORT?advisor_state.report_id:kind==SWITCH_WINDOW_THRONE?switch_throne_stage:kind==SWITCH_WINDOW_PEDIA?pedia_wnd.category*10+pedia_wnd.page_mode:0);
-    if(kind==SWITCH_WINDOW_PEDIA) {
+    if(kind==SWITCH_WINDOW_SHIP) {
+      switch_ship_publish(spaceship_launch_sprite_xs_block.spaceship_wnd);
+    } else if(kind==SWITCH_WINDOW_SCENE) {
+      host_switch_window_button(0,6,"Continue",1,0,0,0);
+    } else if(kind==SWITCH_WINDOW_PEDIA) {
       switch_pedia_publish();
     } else if(kind==SWITCH_WINDOW_THRONE) {
       switch_throne_publish(throneroom_wnd);
@@ -4173,13 +4213,22 @@ void switch_poll_window(ModalMenuWindow *window) {
       host_switch_window_rates((int)t->tax_rate_sel,(int)t->sci_rate_sel,(int)t->lux_rate_sel,(int)t->max_rate_value,locks,
                                (int)t->total_tax,(int)t->total_science,(int)t->total_upkeep_value);
     }
-    if(kind!=SWITCH_WINDOW_THRONE && kind!=SWITCH_WINDOW_PEDIA)switch_window_controls(w);
+    if(kind==SWITCH_WINDOW_REPORT || kind==SWITCH_WINDOW_TAX)switch_window_controls(w);
     host_switch_window_end();
   }
   int selected=host_switch_window_poll();
   if(selected<0)return;
   dirty=1;
   if(kind==SWITCH_WINDOW_PEDIA){switch_pedia_select(selected);return;}
+  if(kind==SWITCH_WINDOW_SCENE){if(selected==0)window->end_modal_loop();return;}
+  if(kind==SWITCH_WINDOW_SHIP) {
+    // (as clicked: its Launch, spaceship_wnd_on_lbuttonup; its Close)
+    SpaceshipWindow *ship=spaceship_launch_sprite_xs_block.spaceship_wnd;
+    if(selected==1 && ship->launch_state==1)ship->launch_state=2;
+    else if(selected!=0)return;
+    window->end_modal_loop();
+    return;
+  }
   if(kind==SWITCH_WINDOW_THRONE) {
     // (as clicked: Continue ends the stage; a piece the game would take is
     // chosen and ends the choice)
