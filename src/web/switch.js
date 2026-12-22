@@ -717,6 +717,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-message .sw-context{display:flex;flex-direction:column;min-height:0;}
 .sw-message .sw-context p{display:block;flex:1 1 0;min-height:0;max-height:none;overflow:hidden;white-space:pre-line;color:#e4eaee;font-size:clamp(15px,min(1.7vw,3vh),26px);line-height:1.35;}
 .sw-message #switch-choices{grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);}
+/* (an upright phone, tall ones too: two to a row, or they leave the message no room) */
+@media(max-width:760px) and (orientation:portrait){.sw-message #switch-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}}
 @media(max-width:760px) and (max-height:760px) and (orientation:portrait){.sw-message #switch-panel{grid-template-rows:minmax(0,1fr) auto auto auto;}}
 /* the name picker: its choices, more on a page, two to a row, so each keeps its size */
 .sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,72px);}
