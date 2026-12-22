@@ -91,6 +91,7 @@ export function menuOrders(items){
     return items.filter(i=>i.menu===4&&i.enabled&&i.command!==MENU_END_TURN).sort((a,b)=>rank(a)-rank(b));
 }
 export function menuViews(items){return items.filter(i=>i.menu===3&&i.enabled);}
+export function menuOptions(items){return items.filter(i=>i.menu===1&&i.enabled);}
 export function menuItemLabel(i){return i.label+(i.checked?' — on':'');}
 export function menuEnabled(items,command){return items.some(i=>i.command===command&&i.enabled);}
 export function cityResources(c){return [['Population',c.size],['Food stored',c.food],['Shields stored',c.shields],['Trade',c.trade],['Science',c.science],['Tax',c.tax]];}
@@ -102,6 +103,22 @@ export function productionCommand(city,item){return 1000+city*256+item+100;}
 export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended')+' at tile '+b.x+', '+b.y+' and '+(b.won?'won':'lost')+' the battle.';}
 export function unitCondition(h){return h.maxHp>0?Math.max(0,Math.min(100,Math.round(h.hp/h.maxHp*100))):0;}
 export function healthLabel(h){return h.name+', health '+h.hp+' of '+h.maxHp+', movement remaining '+h.moves+' engine points';}
+// The name picker (P5): letters in groups of six, the first letter of each
+// word a capital; plain letters, spaces, - and ' (the game's code page)
+export const LETTER_GROUPS=Object.freeze(['ABCDEF','GHIJKL','MNOPQR','STUVWX',"YZ -'"]);
+export function typeLetter(text,ch,max=255){
+    if(text.length>=max)return text;
+    const capital=!text||/[ -]$/.test(text);
+    return text+(/[A-Za-z]/.test(ch)?(capital?ch.toUpperCase():ch.toLowerCase()):ch);
+}
+export function letterName(ch){return ch===' '?'Space':ch==='-'?'Hyphen':ch==="'"?'Apostrophe':ch;}
+export function letterGroupLabel(group){return [...group].map(letterName).join(' ');}
+// A dialog choice's label: a checkbox's state; an edit dialog's Accept with the names given
+export function dialogChoiceLabel(c,edits=[],names=null){
+    if(c.checked!==undefined)return c.label+': '+(c.checked?'On':'Off');
+    if(c.index===10002&&names&&edits.some((e,i)=>names[i]!==e.initial))return 'Accept: '+names.join(', ');
+    return c.label;
+}
 export function dialogSummary(d){return [d.title,...d.text].filter(Boolean).join('. ')||'Game message';}
 export function empireMetrics(e){return [['Treasury',e.gold],['Cities',e.cityCount],['Population',e.population*10000],['Military units',e.military],['Science',e.science],['Trade',e.trade]];}
 export function empireRates(e){return [['Tax',e.taxRate],['Science',e.scienceRate],['Luxury',100-e.taxRate-e.scienceRate]];}
@@ -481,15 +498,24 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     function setMusic(on){if(window.civ2SwitchMusic)return window.civ2SwitchMusic.set(on);try{localStorage.setItem('civ2-switch-music',on?'on':'off');}catch{}return on;}
     function globalChoices(s){
         const back=()=>{globalMenu=null;signature='';refresh();};
+        if(globalMenu==='game-options')return [...menuOptions(window.civ2SwitchMenu||[]).map(i=>({label:menuItemLabel(i),
+            run:()=>{globalMenu=null;sendCommand(s,MENU_COMMAND+i.command);signature='';refresh();}})),
+            {label:'Back',fixed:true,run:()=>{globalMenu='menu';signature='';refresh();}}];
         if(globalMenu==='confirm-exit')return [{label:'Cancel',run:()=>{globalMenu='menu';signature='';refresh();}},
             {label:'Leave switch mode'+(s&&s.phase!=='busy'?' — unsaved progress is lost':''),run:leave}];
         const list=[{label:'Music: '+(musicOn()?'On':'Off'),run:()=>{const on=setMusic(!musicOn());say('Music '+(on?'on':'off'));signature='';refresh();}}];
         list.push({label:'Accessibility settings',run:()=>{globalMenu=null;settingsReturn=menu;settingsPage='main';signature='';refresh();}},
             {label:'Tutorial and help',run:()=>{globalMenu=null;openHelp();}});
-        if(s&&(s.phase==='unit-input'||s.phase==='player-input'))list.push({label:'Save game',run:()=>{globalMenu=null;sendCommand(s,14);}});
+        if(s&&(s.phase==='unit-input'||s.phase==='player-input')){
+            list.push({label:'Save game',run:()=>{globalMenu=null;sendCommand(s,14);}});
+            // (the game's own options: Game, Graphic and City Report options)
+            if(menuOptions(window.civ2SwitchMenu||[]).length)list.push({label:'Game options',run:()=>{globalMenu='game-options';signature='';refresh();}});
+        }
         list.push({label:'Exit switch mode',run:()=>{globalMenu='confirm-exit';signature='';refresh();}},{label:'Back',fixed:true,run:back});
         return list;
     }
+    // (the name picker: {field, text, group}; the edit dialog's names)
+    let picker=null, names=[];
     let pendingOrder=null, page=0, menu='orders', unitKey='', cityPage=0, selectedCity=null, cityReturn='orders', economyPage=0, pendingEconomy=null;
     // The game republishes its state thousands of times a second, so a choice
     // made after a scan delay is sent against the current state when that is
@@ -513,12 +539,28 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(nativeDialog){
             key='native-dialog:'+nativeDialog.id;
-            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=dialogSummary(nativeDialog);}
-            list=[{label:'Read message',run:()=>say(dialogSummary(nativeDialog))},
+            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=dialogSummary(nativeDialog);picker=null;
+                names=(nativeDialog.edits||[]).map(e=>e.initial);}
+            const edits=nativeDialog.edits||[], again=()=>{signature='';refresh();};
+            if(picker){
+                // P5: the letters of one field, a group at a time
+                const field=edits[picker.field], typed=ch=>{picker.text=typeLetter(picker.text,ch,field?.maxLength);picker.group=-1;say(letterName(ch)+'. '+(picker.text||'empty'));again();};
+                key+=':picker';
+                if(picker.group>=0)list=[...LETTER_GROUPS[picker.group]].map(ch=>({label:letterName(typeLetter(picker.text,ch).slice(-1)),run:()=>typed(ch)}))
+                    .concat({label:'Back to letter groups',fixed:true,run:()=>{picker.group=-1;again();}});
+                else list=[{label:'Done — '+(picker.text||'empty'),run:()=>{names[picker.field]=picker.text;say((field?.label||'Name')+' '+picker.text);picker=null;again();}},
+                    ...LETTER_GROUPS.map((g,i)=>({label:letterGroupLabel(g),run:()=>{picker.group=i;again();}})),
+                    {label:'Delete last letter',run:()=>{picker.text=picker.text.slice(0,-1);say(picker.text||'empty');again();}},
+                    {label:'Clear',run:()=>{picker.text='';say('Cleared');again();}},
+                    {label:'Use the suggested name',run:()=>{picker.text=field?.initial||'';say(picker.text);again();}},
+                    {label:'Stop typing',run:()=>{picker=null;again();}}];
+            }else list=[{label:'Read message',run:()=>say(dialogSummary(nativeDialog))},
                 // (the advisor's advice the game showed beside this decision)
                 ...(nativeDialog.note?[{label:"Read advisor's advice",run:()=>say(nativeDialog.note.title+'. '+nativeDialog.note.text.join(' '))}]:[]),
-                ...nativeDialog.choices.map(c=>({label:c.label,run:()=>{
-                    if(!window.civ2SwitchDialogSelect?.(nativeDialog.id,c.index))say('Choice unavailable');
+                // (each edit field: its text, changed with the name picker)
+                ...edits.map((e,i)=>({label:'Change '+(e.label.replace(/:$/,'')||'name')+': '+(names[i]||'empty'),run:()=>{picker={field:i,text:names[i]||'',group:-1};again();}})),
+                ...nativeDialog.choices.map(c=>({label:dialogChoiceLabel(c,edits,names),run:()=>{
+                    if(!window.civ2SwitchDialogSelect?.(nativeDialog.id,c.index,edits.length?names:undefined))say('Choice unavailable');
                 }}))];
         }
         else if(helpPage>=0){key='help:'+helpPage+':'+practiceDone;list=helpChoices();}
@@ -697,8 +739,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map · browse only',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision'};
-        heading.textContent=d?'Message':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':nativeDialog&&picker?'Type a name':nativeDialog?(nativeDialog.title||'Decision'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?'Begin your civilisation':globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogSummary(nativeDialog):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?'Start a new world or continue a saved game. Every choice can be spoken. ':empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         if(key===signature){choices.forEach((c,i)=>c.run=list[i].run);if(announcement){status.textContent=announcement;say(announcement);}return;}

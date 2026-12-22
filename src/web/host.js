@@ -560,7 +560,7 @@ export async function runGame(opts) {
     const publishResult = (command, done, reason) => {
         switchResult = Object.freeze({serial: ++resultSerial, command, done: !!done, reason});
     };
-    let switchDialogs=[], switchDialogSerial=0;
+    let switchDialogs=[], switchDialogSerial=0, switchLeader='';
     // The menu mirror (host_switch_menu_*): the game's menu items the panel
     // offers, {menu, command, label, enabled, checked}; its label without the
     // accelerator's & and the key after the tab
@@ -589,13 +589,17 @@ export async function runGame(opts) {
     if (switchEnabled) {
         Object.defineProperty(window, 'civ2SwitchDialog', {configurable:true,get:()=>{
             const d=switchDialogs.at(-1);return d?Object.freeze({id:d.id,title:d.title,text:Object.freeze(d.text.slice()),choices:Object.freeze(d.choices.slice()),
+                edits:Object.freeze(d.edits.slice()),
                 note:d.note?Object.freeze({title:d.note.title,text:Object.freeze(d.note.text.slice())}):null}):null;
         }});
-        Object.defineProperty(window, 'civ2SwitchDialogSelect', {configurable:true,value:(id,index)=>{
+        // (values: an edit dialog's texts, one a field, kept for the engine to read)
+        Object.defineProperty(window, 'civ2SwitchDialogSelect', {configurable:true,value:(id,index,values)=>{
             const d=switchDialogs.at(-1);
             if(!d||d.id!==id||d.pending!==-1||!d.choices.some(c=>c.index===index))return false;
+            if(Array.isArray(values))d.values=values.map(v=>String(v));
             d.pending=index;return true;
         }});
+        Object.defineProperty(window, 'civ2SwitchLeader', {configurable:true,get:()=>switchLeader});
         Object.defineProperty(window, 'civ2SwitchMoved', {configurable:true,get:()=>switchMoved});
         Object.defineProperty(window, 'civ2SwitchHealth', {configurable:true,get:()=>switchHealth});
         Object.defineProperty(window, 'civ2SwitchTurn', {configurable:true,get:()=>switchTurn});
@@ -683,7 +687,7 @@ export async function runGame(opts) {
             if(!switchEnabled)return 0;
             // (a note shown just before, e.g. the advisor's advice: offered with this decision)
             const note=switchNote;switchNote=null;
-            switchDialogs.push({id:++switchDialogSerial,title:cstr(title),text:[],choices:[],pending:-1,note});switchPending=null;return 1;
+            switchDialogs.push({id:++switchDialogSerial,title:cstr(title),text:[],choices:[],edits:[],values:null,pending:-1,note});switchPending=null;return 1;
         },
         host_switch_note_begin: (title) => {
             if (!switchEnabled)
@@ -697,6 +701,18 @@ export async function runGame(opts) {
         },
         host_switch_dialog_text: ptr=>{const d=switchDialogs.at(-1);if(d)d.text.push(cstr(ptr));},
         host_switch_dialog_choice: (index,ptr)=>{const d=switchDialogs.at(-1);if(d)d.choices.push(Object.freeze({index,label:cstr(ptr)}));},
+        // (a checkbox's state: the choice replaced, its label kept)
+        host_switch_dialog_check: (index,checked)=>{const d=switchDialogs.at(-1);if(!d)return;
+            const i=d.choices.findIndex(c=>c.index===index);if(i>=0)d.choices[i]=Object.freeze({...d.choices[i],checked:!!checked});},
+        host_switch_dialog_edit: (field,label,initial,maxLength)=>{const d=switchDialogs.at(-1);
+            if(d)d.edits.push(Object.freeze({field,label:cstr(label),initial:cstr(initial),maxLength:maxLength>0?maxLength:255}));},
+        // (the field's text as the panel gave it: letters, spaces, - and ', so
+        // the same bytes in the game's code page; -1: the field left as it was)
+        host_switch_dialog_edit_value: (field,buf,size)=>{const d=switchDialogs.at(-1),v=d?.values?.[field];
+            if(typeof v!=='string'||size<=0)return -1;
+            const bytes=new TextEncoder().encode(v.replace(/[^A-Za-z '\-]/g,'')).subarray(0,size-1);
+            const m=new Uint8Array(memory.buffer);m.set(bytes,buf);m[buf+bytes.length]=0;return bytes.length;},
+        host_switch_leader: name=>{if(switchEnabled)switchLeader=cstr(name);},
         host_switch_dialog_poll: ()=>{const d=switchDialogs.at(-1);if(!d)return -1;const p=d.pending;d.pending=-1;return p;},
         host_switch_dialog_end: ()=>{switchDialogs.pop();},
         host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{

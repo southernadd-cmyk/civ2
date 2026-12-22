@@ -90,6 +90,9 @@ extern "C" __attribute__((import_module("host"),import_name("host_switch_empire"
 void host_switch_empire(const char *name,const char *government,int year,int gold,
  int city_count,int population,int units_count,int military,int attack,int defense,
  int tax,int science,int trade,int tax_rate,int science_rate,int advances_count);
+// The player's leader (the name given at the start, or typed in the panel)
+extern "C" __attribute__((import_module("host"),import_name("host_switch_leader")))
+void host_switch_leader(const char *name);
 static void switch_empire() {
   int owner=*(i8 *)&human_civ;
   if(owner<1 || owner>7 || game.multiplayer!=0) return;
@@ -108,6 +111,7 @@ static void switch_empire() {
   }
   char gov[1024]={0};
   if(c.government<7) str_append_string_id(gov,government_names[c.government]);
+  host_switch_leader(civ_leader_name(owner));
   host_switch_empire(civ_name_plural(owner),gov,game.year,c.gold,city_count,
     city_count?civ_total_population(owner):0,units_count,military,attack,defense,
     tax,science,trade,c.tax_rate*10,c.science_rate*10,c.num_advances);
@@ -178,12 +182,13 @@ void host_switch_menu_item(int menu, int cmd, const char *text, int flags);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_menu_end")))
 void host_switch_menu_end(void);
 // The items the panel offers: those that act at once or open a dialog the
-// panel mirrors.  The rest wait for their own phase: Go To and paradrop
-// (map targets), the Kingdom, Advisors and World windows, Game options
-// (checkbox dialogs), Build City (its name field), the cheat menu and the
-// editors.
+// panel mirrors (Game, Graphic and City Report options: checkbox dialogs).
+// The rest wait for their own phase: Go To and paradrop (map targets), the
+// Kingdom, Advisors and World windows, Build City (its name field), the
+// cheat menu and the editors.
 static bool switch_menu_offered(int cmd) {
   switch (cmd) {
+  case CMD_GAME_OPTIONS: case CMD_GRAPHIC_OPTIONS: case CMD_CITY_REPORT_OPTIONS:
   case CMD_BUILD_ROAD: case CMD_BUILD_IRRIGATION: case CMD_BUILD_MINES: case CMD_TRANSFORM:
   case CMD_BUILD_AIRBASE: case CMD_BUILD_FORTRESS: case CMD_AUTOMATE: case CMD_CLEAN_POLLUTION:
   case CMD_PILLAGE: case CMD_UNLOAD: case CMD_HOME_CITY: case CMD_FORTIFY: case CMD_SLEEP:

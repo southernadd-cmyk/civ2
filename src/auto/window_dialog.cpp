@@ -17,6 +17,17 @@ extern "C" __attribute__((import_module("host"),import_name("host_switch_note_be
 int host_switch_note_begin(const char *title);
 extern "C" __attribute__((import_module("host"),import_name("host_switch_note_line")))
 void host_switch_note_line(const char *text);
+// A checkbox option's state (on publishing and on each toggle)
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_check")))
+void host_switch_dialog_check(int index,int checked);
+// An edit field (its label, its text as the dialog opened, its length)
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_edit")))
+void host_switch_dialog_edit(int field,const char *label,const char *initial,int max_len);
+// The text the panel gives an edit field (-1: none, the field kept)
+extern "C" __attribute__((import_module("host"),import_name("host_switch_dialog_edit_value")))
+int host_switch_dialog_edit_value(int field,char *buf,int size);
+// The panel's answers, beyond the options' and pictures' own indices
+enum { SWITCH_DLG_OK = 10000, SWITCH_DLG_CANCEL = 10001, SWITCH_DLG_TEXT = 10002, SWITCH_DLG_EXTRA = 10100 };
 #endif
 
 /* 0059d201 auto */
@@ -3863,6 +3874,8 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
   Dialog *d=switch_mirrored_dialog;
   if(!d || dialog_state.active!=d || !d->surf_wnd ||
      &d->surf_wnd->window!=window || (d->style_flags&0x400)) return;
+  // (a timed dialog waits for the switch user: its clock kept at the start)
+  dialog_state.timeout_start=timer_ticks();
   int selected=host_switch_dialog_poll();
   if(selected<0)return;
   int ok=-1,cancel=-1;
@@ -3870,8 +3883,35 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
     if(d->buttons[b].kind==DLG_BUTTON_OK)ok=b;
     if(d->buttons[b].kind==DLG_BUTTON_CANCEL)cancel=b;
   }
-  if(selected==41 && cancel>=0)dialog_on_button_click(100+cancel);
-  else if(selected>=0 && selected<40 && !d->option_count && (d->style_flags&0x20000) && ok>=0) {
+  int extra=selected-SWITCH_DLG_EXTRA;
+  if(selected==SWITCH_DLG_CANCEL && cancel>=0)dialog_on_button_click(100+cancel);
+  // An added button (@BUTTON): as clicked, the options' selection as it stands
+  else if(extra>=0 && extra<(int)d->extra_button_count && (int)d->std_button_count+extra<9)
+    dialog_on_button_click(100+(int)d->std_button_count+extra);
+  // The names typed in the panel put in the edit fields, then OK
+  else if(selected==SWITCH_DLG_TEXT && d->edit_count && d->edit_controls && ok>=0) {
+    int i=0;
+    for(DialogEditField *f=d->edit_field_list;f && i<(int)d->edit_count;f=f->next,++i) {
+      char text[256];
+      int control=(f->index>=0 && f->index<(int)d->edit_count)?f->index:i;
+      int max_len=f->max_len>0 && f->max_len<(int)sizeof text ? f->max_len+1 : (int)sizeof text;
+      if(host_switch_dialog_edit_value(i,text,max_len)>=0)
+        ((Control *)(d->edit_controls+control*0x48))->set_text(text);
+    }
+    dialog_on_button_click(100+ok);
+  }
+  // A checkbox: toggled; the dialog stays open until Done (OK)
+  else if(selected>=0 && selected<(int)d->option_count && (d->style_flags&4) && !(d->style_flags&0x1000) && d->checkboxes) {
+    DialogOption *opt=d->option_at(selected);
+    if(opt && !(opt->flags&1)) {
+      Checkbox *box=(Checkbox *)(d->checkboxes+selected*0x3c);
+      box->set_checked(!box->is_checked());
+      host_switch_dialog_check(selected,box->is_checked()!=0);
+    }
+  }
+  else if(selected==SWITCH_DLG_OK && ok>=0 && (!d->option_count || (d->style_flags&4)) && !(d->style_flags&0x20000))
+    dialog_on_button_click(100+ok);
+  else if(selected>=0 && selected<(int)d->sprite_count && !d->option_count && (d->style_flags&0x20000) && ok>=0) {
     DialogSprite *sprite=d->sprite_list;
     for(int i=0;sprite && i<selected;++i)sprite=sprite->next;
     if(sprite) {
@@ -3879,7 +3919,6 @@ void switch_poll_active_dialog(ModalMenuWindow *window) {
       dialog_on_button_click(100+ok);
     }
   }
-  else if(selected==40 && !d->option_count && ok>=0 && !(d->style_flags&0x20000))dialog_on_button_click(100+ok);
   else if(selected>=0 && selected<(int)d->option_count && (d->style_flags&0x1000) && ok>=0) {
     DialogOption *opt=d->option_at(selected);
     if(opt && !(opt->flags&1)) {
@@ -3944,9 +3983,11 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
         bool mirrored=false;
         Dialog *previous_mirror=switch_mirrored_dialog;
         int ok=-1,cancel=-1;
-        if (game.multiplayer==0 && !(style_flags & (4|0x400000)) &&
-            (!option_count || radio_group || (style_flags&0x1000)) && option_count<=40 &&
-            (!(style_flags&0x20000) || (!option_count && sprite_count>0 && sprite_count<=40 && !on_sprite_click))) {
+        // (radio choices, lists of any length, checkboxes, pictures, edit
+        // fields and added buttons; not the editors' two-pane lists)
+        if (game.multiplayer==0 && !(style_flags & 0x400000) &&
+            (!option_count || radio_group || (style_flags&(0x1000|4))) &&
+            (!(style_flags&0x20000) || (!option_count && sprite_count>0 && !on_sprite_click))) {
           for(int b=0;b<(int)std_button_count;++b) {
             if(buttons[b].kind==DLG_BUTTON_OK) ok=b;
             if(buttons[b].kind==DLG_BUTTON_CANCEL) cancel=b;
@@ -3958,18 +3999,26 @@ u32 Dialog::run_modal(char *out_text,int timeout_secs)
               if(line->text) host_switch_dialog_text((const char *)line->text);
             int index=0;
             for(DialogOption *opt=option_list;opt && index<(int)option_count;opt=opt->next,++index)
-              if(!(opt->flags&1)) host_switch_dialog_choice(index,(const char *)opt->text);
+              if(!(opt->flags&1)) {
+                host_switch_dialog_choice(index,(const char *)opt->text);
+                if((style_flags&4) && !(style_flags&0x1000)) host_switch_dialog_check(index,(opt->flags&4)!=0);
+              }
             if(!option_count && (style_flags&0x20000)) {
               int i=0;
-              for(DialogSprite *sprite=sprite_list;sprite && i<40;sprite=sprite->next,++i)
+              for(DialogSprite *sprite=sprite_list;sprite && i<(int)sprite_count;sprite=sprite->next,++i)
                 host_switch_dialog_choice(i,sprite->label?sprite->label:"Picture");
             } else if(!option_count) {
               if(edit_count && edit_controls) {
-                host_switch_dialog_text("Use the displayed default values without typing.");
-                host_switch_dialog_choice(40,"Accept default values");
-              } else host_switch_dialog_choice(40,"Continue");
-            }
-            if(cancel>=0) host_switch_dialog_choice(41,"Cancel");
+                int i=0;
+                for(DialogEditField *f=edit_field_list;f && i<(int)edit_count;f=f->next,++i)
+                  host_switch_dialog_edit(i,f->label?f->label:"",f->buffer?f->buffer:"",f->max_len);
+                host_switch_dialog_choice(SWITCH_DLG_TEXT,"Accept default values");
+              } else host_switch_dialog_choice(SWITCH_DLG_OK,"Continue");
+            } else if((style_flags&4) && !(style_flags&0x1000))
+              host_switch_dialog_choice(SWITCH_DLG_OK,"Done");
+            for(int b=0;b<(int)extra_button_count && (int)std_button_count+b<9;++b)
+              if(extra_button_labels[b]) host_switch_dialog_choice(SWITCH_DLG_EXTRA+b,extra_button_labels[b]);
+            if(cancel>=0) host_switch_dialog_choice(SWITCH_DLG_CANCEL,"Cancel");
             // (the panel shows it: the game's own window hidden, not drawn
             // over the map beside the panel)
             if(NativeWindow *w=surf_wnd->window.get_window()) ShowWindow(w->hwnd,SW_HIDE);

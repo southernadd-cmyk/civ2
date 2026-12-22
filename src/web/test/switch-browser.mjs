@@ -88,7 +88,6 @@ try{
    [/Game Rules/i,/Standard Rules/i],
    [/Gender/i,/^Male$/i],
    [/Your Tribe/i,/Romans?/i],
-   [/Type In Your Name/i,/Accept default values/i],
    [/Choose Your City Style/i,/Classical Forum/i]
  ];
  const seen=new Set();
@@ -99,6 +98,29 @@ try{
    if(!dialog)continue;
    console.log('Setup dialog',dialog.title,JSON.stringify(dialog.choices));
    await shot('setup-'+step);
+   // CVP3: the name picker (P5): the leader's name typed letter by letter
+   if(/Type In Your Name/i.test(dialog.title)&&dialog.edits?.length){
+     seen.add('Type In Your Name');
+     const pick=async pattern=>{
+       for(let attempt=0;attempt<12;attempt++){
+         await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent!=="Menu…")');
+         const now=await evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>b.textContent)');
+         if(now.some(l=>pattern.test(l))){await select(pattern);await sleep(150);return;}
+         if(now.some(l=>/^Next page/.test(l)))await select(/^Next page/);
+         else throw Error('Name picker: '+pattern+' not in '+JSON.stringify(now));
+       }
+       throw Error('Name picker: pages exhausted for '+pattern);
+     };
+     await wait('window.civ2SwitchDialog?.id==='+dialog.id+' && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Change /.test(b.textContent))',30000);
+     await pick(/^Change /);
+     await pick(/^Clear$/);
+     for(const ch of 'Ada'){await pick(/^A B C D E F$/);await pick(new RegExp('^'+ch+'$'));}
+     await shot('name-picker');
+     await pick(/^Done — Ada$/);
+     await pick(/^Accept: Ada$/);
+     await wait('window.civ2SwitchDialog?.id!=='+dialog.id,120000);
+     continue;
+   }
    const rule=setupRules.find(([title])=>title.test(dialog.title));
    const wanted=rule?rule[1]:/^(Continue|OK|Accept default values)$/i;
    const target=dialog.choices.find(c=>wanted.test(c.label));
@@ -127,8 +149,11 @@ try{
  await fit();await shot('first-turn');
  assert.ok(seen.has('OpenCiv2'));
  assert.ok(seen.has('Your Tribe'));
+ assert.ok(seen.has('Type In Your Name'),'The name dialog was not met');
  assert.ok(seen.has('Choose Your City Style'));
  console.log('Switch-only new game reached first unit turn:',await evaluate('window.civ2SwitchState'));
+ // (the name typed with the picker is the game's own)
+ assert.equal(await evaluate('window.civ2SwitchLeader'),'Ada','Leader name not typed into the game');
  // Load-time evidence: what the start waited for from the site's art.
  console.log('Art at first unit turn:',JSON.stringify(await evaluate(`(()=>{const d=window.civ2ArtDemand||[],h=window.civ2Hd||{};
    const got=performance.getEntriesByType('resource').filter(e=>e.name.includes('/hd/f/'));
@@ -211,7 +236,7 @@ try{
          assert.ok((await labels()).includes("Read advisor's advice"),'Advice not offered: '+JSON.stringify(await labels()));
        }
        const target=dialog.choices.find(c=>/^Alphabet$/i.test(c.label))||
-         dialog.choices.find(c=>c.index>=0&&c.index<40);
+         dialog.choices.find(c=>c.index>=0&&c.index<10000);
        assert.ok(target,'No available research choice');
        for(let page=0;page<20;page++){
          const visible=await labels();
@@ -260,6 +285,32 @@ try{
    await chooseAcrossPages(/^End turn now — /);
    await settleGameplay('('+unitReady+') && window.civ2SwitchState.turn>'+turn0,180000);
    console.log('End turn now: turn',turn0,'→',(await state()).turn);
+ }
+ // CVP3: a checkbox dialog (the game's Game Options): a box toggled, Done;
+ // reopened, the game kept it; then put back
+ {
+   const unitReady='window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog';
+   const slide='window.civ2SwitchDialog?.choices.find(c=>/^Fast unit slide/.test(c.label))';
+   const openOptions=async()=>{
+     await chooseAcrossPages(/^Menu…$/);
+     await chooseAcrossPages(/^Game options$/);
+     await chooseAcrossPages(/^Game Options$/);
+     await wait(slide+'?.checked!==undefined',30000);
+   };
+   await openOptions();
+   const before=await evaluate(slide+'.checked');
+   await chooseAcrossPages(/^Fast unit slide\.?: (On|Off)$/);
+   await wait(slide+'.checked==='+!before,15000);
+   await fit();await shot('game-options');
+   await chooseAcrossPages(/^Done$/);
+   await settleGameplay(unitReady,60000);
+   await openOptions();
+   assert.equal(await evaluate(slide+'.checked'),!before,'Game Options did not keep the toggled box');
+   await chooseAcrossPages(/^Fast unit slide\.?: (On|Off)$/);
+   await wait(slide+'.checked==='+before,15000);
+   await chooseAcrossPages(/^Done$/);
+   await settleGameplay(unitReady,60000);
+   console.log('Game Options toggled and kept: Fast unit slide',before,'→',!before,'→',before);
  }
  const start=await state();
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
