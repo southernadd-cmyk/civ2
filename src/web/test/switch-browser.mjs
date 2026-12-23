@@ -814,6 +814,27 @@ try{
    const description=await evaluate('window.civ2SwitchWindow.texts.map(t=>t.text)');
    console.log('Civilopedia description:',description.length,'paragraphs:',JSON.stringify(description.slice(0,2)).slice(0,300));
    assert.ok(description.length>1,'No description read');
+   // (long paragraphs on small pages: each preview shortened to its button,
+   // none cut off; the real description put back after)
+   await evaluate(`window.__pedia=window.civ2SwitchWindow;window.civ2SwitchWindow={...__pedia,serial:__pedia.serial+100000,texts:[
+     'The horse was first tamed by peoples of the Eurasian steppes, who used it for travel and for war. Mounted warriors could strike and be gone before foot soldiers formed their lines.',
+     'Horses reached Babylonia around 2000 BC and spread through Europe and North Africa over the following centuries. They changed farming, trade and the reach of kings.'].map((text,i)=>({...__pedia.texts[0],text,y:i*20}))}`);
+   for(const [width,height] of [[800,480],[360,640],[640,360],[320,568],[390,844]]){
+     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+     await sleep(700);
+     const found=new Set();
+     for(let i=0;i<8&&found.size<2;i++){
+       const now=await evaluate('[...document.querySelectorAll("#switch-choices button")].map(b=>({text:b.textContent,cut:b.scrollHeight>b.clientHeight+3||b.scrollWidth>b.clientWidth+3}))');
+       assert.deepEqual(now.filter(c=>c.cut),[],'Cut off at '+width+'x'+height);
+       for(const c of now)if(/^(The horse|Horses) /.test(c.text))found.add(c.text);
+       if(found.size<2){await evaluate('[...document.querySelectorAll("#switch-choices button")].find(b=>b.textContent.startsWith("Next page"))?.click()');await sleep(300);}
+     }
+     assert.equal(found.size,2,'Paragraphs not shown at '+width+'x'+height);
+     await fit();await shot('civilopedia-long-'+width+'x'+height);
+   }
+   await send('Emulation.clearDeviceMetricsOverride');
+   await evaluate('window.civ2SwitchWindow=__pedia');
+   await sleep(700);
    await openChoice(/^Back$/);
    await wait(pediaAt(1)+' && [...document.querySelectorAll("#switch-choices button")].some(b=>b.textContent==="Read whole entry")',30000);
    await openChoice(/^Close$/);
