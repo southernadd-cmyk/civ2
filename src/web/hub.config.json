@@ -11,5 +11,14 @@
   "hubs": {
     "switch": true,
     "benny": false
-  }
+  },
+  "achievements": [
+    {"id": "first-city", "title": "First City", "description": "Found your first city."},
+    {"id": "first-victory", "title": "First Victory", "description": "Win a battle."},
+    {"id": "five-cities", "title": "A Growing Empire", "description": "Have five cities."},
+    {"id": "ten-advances", "title": "Bright Ideas", "description": "Know ten advances."},
+    {"id": "hundred-turns", "title": "A Hundred Turns", "description": "Reach turn 100."},
+    {"id": "ten-cities", "title": "A Great Empire", "description": "Have ten cities."},
+    {"id": "forty-advances", "title": "Age of Learning", "description": "Know forty advances."}
+  ]
 }

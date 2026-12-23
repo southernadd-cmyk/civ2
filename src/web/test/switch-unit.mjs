@@ -1,7 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
+import {achievementsEarned, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -194,5 +194,14 @@ assert.deepEqual(practiceStep('stepper','5').choices.map(c=>c[1]),['done','4']);
       if(/DESCRIBE|PEDIA/.test(file))assert.doesNotMatch(after,/\b(Orders|Kingdom)\s+menu/);
     }
   }
+}
+// Achievements: every one listed for the hub can be earned, and none before its time
+{
+  const listed=JSON.parse(readFileSync(new URL('../hub.config.json',import.meta.url),'utf8')).achievements.map(a=>a.id).sort();
+  assert.deepEqual(achievementsEarned(null,null),[]);
+  assert.deepEqual(achievementsEarned({cityCount:0,advancesCount:3},{turn:1},[{won:false}]),[]);
+  assert.deepEqual(achievementsEarned({cityCount:1,advancesCount:3},{turn:2},[{won:true}]),['first-city','first-victory']);
+  assert.deepEqual(achievementsEarned({cityCount:5,advancesCount:10},{turn:99}),['first-city','five-cities','ten-advances']);
+  assert.deepEqual(achievementsEarned({cityCount:10,advancesCount:40},{turn:100},[{won:true}]).sort(),listed);
 }
 console.log('Switch scanner unit tests passed');

@@ -288,6 +288,21 @@ export function productionLabel(p){return p.name+', '+p.retained+' of '+p.cost+'
 export function researchProgress(r){return r&&r.cost>0?Math.max(0,Math.min(100,Math.round(100*r.progress/r.cost))):0;}
 export function researchLabel(r){return r.name+(r.current?', current research, '+r.progress+' of '+r.cost+' beakers':'');}
 export function productionCommand(city,item){return 1000+city*256+item+100;}
+// Achievements for the Switch Game Hub (switch/docs/game-achievements.md; hub.config.json
+// lists them): what the empire, the turn and the battles so far have earned.
+export function achievementsEarned(empire,turn,battles=[]){
+    const won={'first-city':empire?.cityCount>=1,'five-cities':empire?.cityCount>=5,'ten-cities':empire?.cityCount>=10,
+        'ten-advances':empire?.advancesCount>=10,'forty-advances':empire?.advancesCount>=40,
+        'hundred-turns':!!empire&&turn?.turn>=100,'first-victory':battles.some(b=>b.won)};
+    return Object.keys(won).filter(id=>won[id]);
+}
+// Told to the hub for a hub player's own games only, each once a visit.
+const achievementsTold=new Set();
+function tellAchievements(ids){
+    if(profile.mode!=='profile')return;
+    for(const id of ids)if(!achievementsTold.has(id)){achievementsTold.add(id);
+        try{window.parent.postMessage({type:'hub-achievement-unlocked',achievementId:id},window.location.origin);}catch{}}
+}
 export function battleLabel(b){return b.name+(b.attacking?' attacked':' defended')+' at tile '+b.x+', '+b.y+' and '+(b.won?'won':'lost')+' the battle.';}
 export function unitCondition(h){return h.maxHp>0?Math.max(0,Math.min(100,Math.round(h.hp/h.maxHp*100))):0;}
 export function healthLabel(h){return h.name+', health '+h.hp+' of '+h.maxHp+', movement remaining '+h.moves+' engine points';}
@@ -789,6 +804,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         // (before the game has a map, e.g. while setting up a game: the title art, not the game's bare desktop)
         document.documentElement.classList.toggle('sw-setup',!launch&&!window.civ2SwitchView);
         const battles=window.civ2SwitchBattles||[], health=window.civ2SwitchHealth, turn=window.civ2SwitchTurn;
+        tellAchievements(achievementsEarned(window.civ2SwitchEmpire,turn,battles));
         let announcement=heldAnnouncement;heldAnnouncement='';
         if(turn){const t=turn.turn+':'+turn.human;if(t!==lastTurn){lastTurn=t;announcement=turn.human?'Your turn '+turn.turn:'Other civilizations taking their turns';}}
         if(battles.length&&battles.at(-1).serial>lastBattle){lastBattle=battles.at(-1).serial;announcement=battleLabel(battles.at(-1));}
