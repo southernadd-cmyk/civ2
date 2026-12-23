@@ -1,7 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {achievementsEarned, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
+import {achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
 
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
@@ -94,6 +94,14 @@ assert.equal(targetDirection(0,0),'Here');
 // A Civilopedia paragraph as a choice: shortened at a word
 assert.equal(pediaLabel('Short  text'),'Short text');
 assert.equal(pediaLabel('one two three four',12),'one two…');
+// (a preview too long for its button: shorter, by whole words; one that fits, as it is)
+{
+  const long='The horse was first tamed by peoples of the Eurasian steppes, who used it for travel…';
+  assert.equal(fitLabel(long,()=>true),long);
+  const cut=fitLabel(long,t=>t.length<=40);
+  assert.ok(cut.length<=40&&cut.length>25&&/^The horse was .*[a-z]…$/.test(cut)&&long.startsWith(cut.slice(0,-1)+' '),cut);
+  assert.equal(fitLabel('Short line.',()=>false),'Short line.');
+}
 // The throne room's message: GAME.TXT's wrapped lines as one paragraph
 assert.equal(throneMessage([{x:0,y:20,text:'a new piece.'},{x:0,y:0,text:'Your people  have built  '}]),'Your people have built a new piece.');
 assert.equal(throneMessage([]),'');

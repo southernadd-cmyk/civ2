@@ -205,6 +205,12 @@ export function pediaLabel(text,max=120){
     const t=text.replace(/\s+/g,' ').trim();
     return t.length>max?t.slice(0,max-1).replace(/\s+\S*$/,'')+'…':t;
 }
+// The longest preview of a label that fits, whole words and an ellipsis
+export function fitLabel(label,fits){
+    let t=label;
+    for(let max=label.length;!fits(t)&&max>16;)t=pediaLabel(label.replace(/…$/,''),max-=4);
+    return t;
+}
 export function throneMessage(texts){
     return [...texts].sort((a,b)=>a.y-b.y||a.x-b.x).map(t=>t.text.trim()).filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
 }
@@ -740,6 +746,16 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 /* (an upright phone, tall ones too: two to a row, or they leave the message no room) */
 @media(max-width:760px) and (orientation:portrait){.sw-message #switch-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}}
 @media(max-width:760px) and (max-height:760px) and (orientation:portrait){.sw-message #switch-panel{grid-template-rows:minmax(0,1fr) auto auto auto;}}
+/* lines to read as choices: all the room below the status line is theirs (the
+   scan badge, even empty, would take the panel's flexible row from them) */
+.sw-lines #switch-panel{display:flex;flex-direction:column;}
+.sw-lines #switch-panel>*{flex:none;}
+.sw-lines #switch-choices{flex:1 1 0;}
+/* (the room stays as the lines were fitted to it: the status on one line, the
+   scan badge at its end) */
+.sw-lines #switch-status{white-space:nowrap;text-overflow:ellipsis;}
+.sw-lines #sw-scan-badge{position:relative;height:0;}
+.sw-lines .narbe-scan-status-badge:not([hidden]){position:absolute;right:.3em;bottom:calc(100% + clamp(4px,.8vh,9px));margin:0;padding:0 .6em;}
 /* the name picker: its choices, more on a page, two to a row, so each keeps its size */
 .sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,72px);}
 .sw-dense #switch-choices>button{font-size:clamp(15px,min(1.7vw,2.9vh),24px);}
@@ -858,7 +874,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 const lines=mode===2?gameWindow.texts.map(t=>t.text.trim()).filter(Boolean):reportLines(gameWindow.texts);
                 if(lastWindow!==gameWindow.serial){lastWindow=gameWindow.serial;announcement=mode===0?PEDIA_PAGES[0]:lines[0]||PEDIA_PAGES[mode];}
                 list=mode===0?[...items,...buttons]:[{label:mode===2?'Read description':'Read whole entry',run:()=>say(lines.join('. '))},
-                    ...buttons.filter(b=>!b.fixed),...lines.map(l=>({label:pediaLabel(l),run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
+                    ...buttons.filter(b=>!b.fixed),...lines.map(l=>({label:pediaLabel(l),preview:true,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
             }else if(gameWindow.kind===3){
                 // (the throne room: its message, its pieces, Continue)
                 const message=throneMessage(gameWindow.texts)||THRONE_STAGES[gameWindow.report]||'Your throne room';
@@ -874,7 +890,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 list=confirmLaunch?[{label:'Cancel',run:ask(false)},{label:'Confirm: Launch the spaceship',run:pick(1)}]
                     :[{label:'Read spaceship status',run:()=>say(lines.join('. '))},
                     ...(buttons.some(b=>!b.fixed)?[{label:'Launch',run:ask(true)}]:[]),
-                    ...lines.map(l=>({label:l,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
+                    ...lines.map(l=>({label:l,preview:true,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
             }else if(gameWindow.kind===6){
                 if(lastWindow!==gameWindow.serial){lastWindow=gameWindow.serial;announcement=sceneText(gameWindow);}
                 list=[...(gameWindow.texts.length?[{label:'Read again',run:()=>say(sceneText(gameWindow))}]:[]),...buttons];
@@ -886,7 +902,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 const lines=reportLines(gameWindow.texts);
                 if(lastWindow!==gameWindow.serial){lastWindow=gameWindow.serial;if(lines.length)announcement=lines[0];}
                 list=[{label:'Read whole report',run:()=>say(lines.join('. '))},...buttons.filter(b=>!b.fixed),...bars,
-                    ...lines.map(l=>({label:l,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
+                    ...lines.map(l=>({label:l,preview:true,run:()=>say(l)})),...buttons.filter(b=>b.fixed)];
             }
         }
         else if(helpPage>=0){key='help:'+helpPage+':'+practiceState;list=helpChoices();}
@@ -1165,6 +1181,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         if(key===signature){choices.forEach((c,i)=>{c.run=list[i].run;c.tiles=list[i].tiles;});if(messageShown)fitMessage(dialogText(nativeDialog));if(announcement)announce(announcement);return;}
         signature=key;choices=list;hl={index:-1,parked:false,braked:false};buttons.replaceChildren();
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});
+        document.documentElement.classList.toggle('sw-lines',!messageShown&&choices.some(c=>c.preview));
         fitChoices();
         if(messageShown&&!fitMessage(dialogText(nativeDialog))&&!message.more){message.more=true;signature='';heldAnnouncement=announcement;return refresh();}
         // (the scanner's items: one per choice, its label as its identity)
@@ -1197,19 +1214,27 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         return message.from===0&&message.to>=text.length;
     }
     // A long choice's text made smaller until all of it shows, with the
-    // highlight's own words counted in, so it does not change as it is scanned
+    // highlight's own words counted in, so it does not change as it is scanned.
+    // A line read whole when chosen (preview) is then shortened to what fits.
+    // True when a label changed.
     function fitChoices(){
+        let changed=false;
         for(const b of buttons.children){
+            const c=choices.find(c=>c.button===b),was=c?.label;
+            if(c?.preview)b.textContent=c.whole??=c.label;
             const focused=b.classList.contains('switch-focus');
             b.style.fontSize='';b.classList.remove('sw-tight');b.classList.add('switch-focus');
             const over=()=>b.scrollHeight>b.clientHeight+1||b.scrollWidth>b.clientWidth+1;
             for(let size=parseFloat(getComputedStyle(b).fontSize);size>16&&over();)b.style.fontSize=(size-=1)+'px';
             // (still too much at the smallest text: its lines closer)
             b.classList.toggle('sw-tight',over());
+            if(c?.preview&&over())fitLabel(c.whole,t=>{b.textContent=t;return !over();});
+            if(c?.preview){c.label=b.textContent;changed||=c.label!==was;}
             b.classList.toggle('switch-focus',focused);
         }
+        return changed;
     }
-    window.addEventListener('resize',()=>{fitChoices();if(document.documentElement.classList.contains('sw-message')){message={from:0,to:0,more:false};signature='';}});
+    window.addEventListener('resize',()=>{if(fitChoices())signature='';if(document.documentElement.classList.contains('sw-message')){message={from:0,to:0,more:false};signature='';}});
     // The highlighted target, outlined on the real map (the game's screen
     // drawn into #screen, scaled: its tile boxes are in the game's pixels)
     const targetLayer=document.createElementNS('http://www.w3.org/2000/svg','svg');
