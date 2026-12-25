@@ -1,8 +1,13 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText} from '../switch.js';
+import {achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
 
+assert.match(switchGuidance(true),/Press your switch/);
+assert.doesNotMatch(switchGuidance(true),/Next|Select switch|Space|Enter/);
+assert.match(switchGuidance(false),/Next switch/);
+assert.match(switchGuidance(false),/Select switch/);
+assert.doesNotMatch(switchGuidance(false),/Space|Enter/);
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
 // One pager: fixed choices on every page, Next page room kept, nothing lost

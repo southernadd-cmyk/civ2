@@ -17,9 +17,10 @@ export function dialogHeading(d){
     return d.title||'Decision';
 }
 export function cycleSetting(value,values){return values[(values.indexOf(value)+1)%values.length];}
+export const switchGuidance=auto=>auto?'Wait for the highlight. Press your switch to choose.':'The Next switch moves the highlight. The Select switch chooses. Hold Next to go back.';
 export const tutorialLessons=Object.freeze([
     {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game waits for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
-    {title:'Practice scanning',practice:'choice',text:'In manual scanning, Space moves to the next choice. In automatic scanning, the highlight moves by itself; Space pauses or resumes if Space Brake is enabled. Enter selects a highlighted choice.',tip:'Select the practice choice to complete this exercise.'},
+    {title:'Practice scanning',practice:'choice',text:'Wait for the highlight and press your switch to choose.',tip:'Select the practice choice to complete this exercise.'},
     {title:'Confirm or cancel',practice:'confirm',text:'A choice that cannot be undone asks first. "Cancel" is always the first answer, so a slip changes nothing.',tip:'Disband the practice unit, and confirm it.'},
     {title:'Pick a place on the map',practice:'target',text:'To send a unit far away, choose "Move or attack", then "Go to a farther tile". Tiles are named by their direction from your unit. When there are many, you pick a row first, then a tile in it.',tip:'Send the practice unit to the Hills, 1 north-west.'},
     {title:'Raise and lower',practice:'stepper',text:'Tax rates change one step at a time. Each choice says what the rate is now and what it will become. In the game, open "Empire management", then "Kingdom", then "Tax Rate".',tip:'Raise the practice tax rate from 40% to 60%.'},
@@ -393,10 +394,11 @@ export async function installSwitch() {
     document.body.append(helpView);
     let helpKey='';
     function openHelp(){helpReturn=menu;helpPage=0;practiceState='start';signature='';refresh();say(tutorialLessons[0].text);}
+    const lessonText=lesson=>lesson.practice==='choice'?switchGuidance(p.autoScan):lesson.text;
     function helpChoices(){
         const lesson=tutorialLessons[helpPage];
-        const go=i=>{helpPage=i;practiceState='start';signature='';refresh();say(tutorialLessons[i].title+'. '+tutorialLessons[i].text);};
-        const result=[{label:'Read lesson',run:()=>say(lesson.title+'. '+lesson.text+' '+lesson.tip)}];
+        const go=i=>{helpPage=i;practiceState='start';signature='';refresh();say(tutorialLessons[i].title+'. '+lessonText(tutorialLessons[i]));};
+        const result=[{label:'Read lesson',run:()=>say(lesson.title+'. '+lessonText(lesson)+' '+lesson.tip)}];
         // (an exercise's choices first; the next lesson stays open to anyone who skips it)
         if(lesson.practice)for(const [label,next] of practiceStep(lesson.practice,practiceState).choices)result.push({label,run:()=>{
             practiceState=next;signature='';refresh();
@@ -407,12 +409,12 @@ export async function installSwitch() {
         return result;
     }
     function renderHelp(){
-        const key=helpPage+':'+practiceState;if(key===helpKey)return;helpKey=key;helpView.replaceChildren();
+        const key=helpPage+':'+practiceState+':'+p.autoScan;if(key===helpKey)return;helpKey=key;helpView.replaceChildren();
         const lesson=tutorialLessons[helpPage];
         const add=(tag,value,cls='')=>{const n=document.createElement(tag);n.textContent=value;n.className=cls;helpView.append(n);return n;};
         add('header','FIELD GUIDE · '+(helpPage+1)+' / '+tutorialLessons.length);
         add('h2',lesson.title);
-        add('p',lesson.text);
+        add('p',lessonText(lesson));
         add('p',lesson.practice&&practiceStep(lesson.practice,practiceState).say||lesson.tip,'sw-help-tip');
         add('footer','Practice does not change your game.');
     }
@@ -431,10 +433,10 @@ export async function installSwitch() {
         }else{
             add('p',standalone?'Settings are saved on this device.':'Settings are inherited from your game hub.');
             const g=add('div','',settingsView,'sw-settings-grid');
-            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',p.scanInterval/1000+' seconds'],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Space brake',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
+            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',p.scanInterval/1000+' seconds'],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Scan pause (optional second switch)',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
                 const item=add('div','',g,'sw-setting-card');add('strong',value,item);add('small',label,item);
             }
-            add('footer','Space scans or pauses. Enter selects.');
+            add('footer',switchGuidance(p.autoScan));
         }
     }
     function settingsChoices(){
@@ -443,7 +445,7 @@ export async function installSwitch() {
         const option=(label,key,values,format=v=>String(v))=>({label:label+': '+format(p[key]),run:()=>{change({[key]:cycleSetting(p[key],values)});signature='';refresh();say(label+': '+format(p[key]));}});
         const toggle=(label,key)=>option(label,key,[false,true],v=>v?'On':'Off');
         const next=page=>({label:page==='main'?'Scan settings':'Speech settings',run:()=>{settingsPage=page==='main'?'scan':'speech';signature='';refresh();}});
-        if(settingsPage==='scan')return [option('Scanning','autoScan',[false,true],v=>v?'Automatic':'Manual'),option('Scan interval','scanInterval',[1000,2000,3000,4000,5000],v=>v/1000+' seconds'),toggle('Space brake','spaceBrake'),option('Parking','parking',['off','chosen','auto']),option('Input sensitivity','inputSensitivity',[50,100,200,300],v=>v+' ms'),option('Loops before parking','loopsBeforeParking',[1,2,3]),{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
+        if(settingsPage==='scan')return [option('Scanning','autoScan',[false,true],v=>v?'Automatic':'Manual'),option('Scan interval','scanInterval',[1000,2000,3000,4000,5000],v=>v/1000+' seconds'),toggle('Scan pause (optional second switch)','spaceBrake'),option('Parking','parking',['off','chosen','auto']),option('Input sensitivity','inputSensitivity',[50,100,200,300],v=>v+' ms'),option('Loops before parking','loopsBeforeParking',[1,2,3]),{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
         if(settingsPage==='speech')return [toggle('Speech','ttsEnabled'),toggle('Wait for speech','waitForSpeech'),{label:'Voice: '+voiceName(),run:()=>{voice.cycleVoice();p=currentPrefs();signature='';refresh();say('Voice: '+voiceName());}},option('Pitch','pitch',[.5,.75,1,1.25,1.5]),option('Speech rate','rate',[.5,.75,1,1.25,1.5,2]),option('Voice volume','volume',[.25,.5,.75,1]),{label:'Preview voice',run:()=>say('Welcome to Civilization Two Switch Edition')},{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
         return [next('main'),next('speech'),{label:'Restore defaults',run:()=>{change(defaults);signature='';refresh();}},{label:'Back',run:back}];
     }
@@ -1171,7 +1173,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
-        footer.textContent=(p.autoScan?'SPACE pause / resume • ENTER select':'SPACE next • ENTER select')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
+        footer.textContent=(p.autoScan?'Wait for highlight • Press your switch to choose':'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit
         // and turn: its choices renewed in place, the highlight where it is)
@@ -1189,7 +1191,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         scanner.sync({key:signature,items:choices.map(c=>{const n=(seen.get(c.label)||0)+1;seen.set(c.label,n);return {id:n>1?c.label+' ('+n+')':c.label,label:c.label,element:c.button,choice:c};})});
         paint();if(announcement)announce(announcement);
     }
-    function readyText(){return hl.parked?'Parked — Enter to resume':'Ready — '+(p.autoScan?'automatic scan':'Space to scan');}
+    function readyText(){return hl.parked?'Parked — Press your switch to resume':'Ready — '+(p.autoScan?'automatic scan':'Press Next switch to scan');}
     // The status line: words the panel already shows are said, not shown again
     function announce(text){
         const shown=document.documentElement.classList.contains('sw-message')||(heading.textContent+' '+detail.textContent).includes(text);
