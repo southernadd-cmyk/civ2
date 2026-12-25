@@ -7,7 +7,8 @@
   ["start a Revolution by choosing\nRevolution from the Kingdom menu.", "start a Revolution: open\n\"Empire management\", then \"Kingdom\", then \"Revolution\"."]
  ],
  "LABELS.TXT": [
-  ["Click mouse to continue...", "Press your switch to continue..."]
+  ["Click mouse to continue...", "Press your switch to continue..."],
+  ["Press ENTER", "Choose End turn"]
  ],
  "DESCRIBE.TXT": [
   ["press Shift+D or choose Disband from the Orders menu", "choose \"Unit orders\", then \"Disband\""],
