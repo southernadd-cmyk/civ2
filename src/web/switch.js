@@ -761,6 +761,21 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 /* the name picker: its choices, more on a page, two to a row, so each keeps its size */
 .sw-dense #switch-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(48px,72px);}
 .sw-dense #switch-choices>button{font-size:clamp(15px,min(1.7vw,2.9vh),24px);}
+/* Let normal command labels wrap and grow at enlarged text sizes. Keep the
+   existing description-preview layout separate. Only the
+   command panel can scroll when its contents exceed the available height; the
+   game canvas stays independently panned. */
+.switch-edition:not(.sw-lines) #switch-panel{display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:auto;}
+.switch-edition:not(.sw-lines) #switch-panel>*{flex:none;}
+.switch-edition:not(.sw-lines) #switch-choices{flex:1 0 auto;grid-auto-rows:auto;min-height:min-content;align-content:stretch;}
+.sw-message:not(.sw-lines) #switch-panel>.sw-context{flex:1 1 0;min-height:min-content;}
+.sw-message:not(.sw-lines) #switch-panel>.sw-context:has(#sw-detail:empty){flex:none;}
+.sw-message:not(.sw-lines) .sw-context p{min-height:1.35em;}
+.sw-message:not(.sw-lines) #switch-choices{flex:none;grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);align-content:start;}
+.sw-message:not(.sw-lines) #switch-panel:has(#sw-detail:empty) #switch-choices{flex:1 0 auto;align-content:stretch;}
+.switch-edition:not(.sw-lines) #switch-choices.sw-wide-choices{grid-template-columns:minmax(0,1fr);}
+.switch-edition:not(.sw-lines) #switch-choices>button::before{content:'▶︎';visibility:hidden;font-size:.8em;flex:none;margin-right:.35em;}
+.switch-edition:not(.sw-lines) #switch-choices>button.switch-focus::before{visibility:visible;}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
     document.head.append(style);
@@ -1181,10 +1196,11 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const kept=!!screen&&screen===shownScreen&&!!signature;shownScreen=screen;
         if(kept)signature=key;
         if(key===signature){choices.forEach((c,i)=>{c.run=list[i].run;c.tiles=list[i].tiles;});if(messageShown)fitMessage(dialogText(nativeDialog));if(announcement)announce(announcement);return;}
-        signature=key;choices=list;hl={index:-1,parked:false,braked:false};buttons.replaceChildren();
+        signature=key;choices=list;hl={index:-1,parked:false,braked:false};buttons.replaceChildren();panel.scrollTop=0;
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});
         document.documentElement.classList.toggle('sw-lines',!messageShown&&choices.some(c=>c.preview));
         fitChoices();
+        layoutChoices();
         if(messageShown&&!fitMessage(dialogText(nativeDialog))&&!message.more){message.more=true;signature='';heldAnnouncement=announcement;return refresh();}
         // (the scanner's items: one per choice, its label as its identity)
         const seen=new Map();
@@ -1223,6 +1239,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         let changed=false;
         for(const b of buttons.children){
             const c=choices.find(c=>c.button===b),was=c?.label;
+            // Ordinary actions reflow at their chosen font size; only the
+            // deliberately shortened description previews use this fitting.
+            if(!document.documentElement.classList.contains('sw-lines'))continue;
             if(c?.preview)b.textContent=c.whole??=c.label;
             const focused=b.classList.contains('switch-focus');
             b.style.fontSize='';b.classList.remove('sw-tight');b.classList.add('switch-focus');
@@ -1252,7 +1271,30 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             return poly;
         }));
     }
-    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=readyText();}
+    // Reveal the highlighted action without moving the page or panning the
+    // real map. Also reveal genuine keyboard focus; no extra switch input is
+    // required to reach a wrapped label below the panel fold.
+    function revealChoice(button){
+        if(!button||panel.scrollHeight<=panel.clientHeight)return;
+        const b=button.getBoundingClientRect(),r=panel.getBoundingClientRect(),margin=5;
+        if(b.top<r.top+margin)panel.scrollTop+=b.top-r.top-margin;
+        else if(b.bottom>r.bottom-margin)panel.scrollTop+=b.bottom-r.bottom+margin;
+    }
+    panel.addEventListener('focusin',e=>{if(buttons.contains(e.target))revealChoice(e.target);});
+    // Keep two columns at the normal compact size, but switch to a single
+    // column when enlarged labels would have less than nine ems per cell.
+    // This is based on the rendered font (including browser text preferences),
+    // not an audit flag or a text-size cap.
+    function layoutChoices(){
+        const scale=Math.max(0,...[...buttons.children].map(b=>parseFloat(getComputedStyle(b).fontSize)||0));
+        const gap=parseFloat(getComputedStyle(buttons).columnGap)||0;
+        const single=!document.documentElement.classList.contains('sw-lines')&&scale*18+gap>buttons.clientWidth;
+        buttons.classList.toggle('sw-wide-choices',single);
+    }
+    // A text-only zoom or changed font can alter intrinsic heights without
+    // resizing the viewport or changing the scanner's current item.
+    if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{layoutChoices();revealChoice(choices[hl.index]?.button);}).observe(buttons);
+    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=readyText();revealChoice(choices[hl.index]?.button);}
     // (settings changed here are the hub's: one set for every hub game on this site)
     function change(patch){const q=splitSettings(patch);manager.updateSettings(q.scan);voice.updateSettings(q.voice);p=currentPrefs();paint();}
     // The hub's shared scanner: scanning, Space brake, parking, wait for speech
