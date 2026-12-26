@@ -53,6 +53,31 @@ try{
    const result=await evaluate('(()=>{const p=document.querySelector("#switch-panel"),r=p.getBoundingClientRect();return {page:document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight,panel:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,buttons:[...p.querySelectorAll("button")].every(b=>{const x=b.getBoundingClientRect();return x.width>0&&x.height>0&&x.bottom<=r.bottom+1&&x.right<=r.right+1})}})()');
    assert.deepEqual(result,{page:true,panel:true,buttons:true});
  };
+ // Match the Hub's 200% text-only probe, not just a larger viewport.
+ // Every command on the current page must keep its complete label, and the
+ // real Next switch must bring that command and its highlight into view.
+ const reflow=async name=>{
+   for(const [width,height,scale] of [[853,480,1],[320,568,1],[1280,800,2]]){
+     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+     await sleep(250);
+     if(scale>1)await evaluate(`(()=>{const p=document.querySelector('#switch-panel'),els=[...p.querySelectorAll('*')].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()));const sizes=els.map(e=>[e,parseFloat(getComputedStyle(e).fontSize),e.getAttribute('style')]);window.__reflowStyles=sizes;for(const [e,size] of sizes)e.style.setProperty('font-size',size*2+'px','important');return sizes.length})()`);
+     const initial=await evaluate(`[...document.querySelectorAll('#switch-choices button')].map(b=>b.textContent)`);
+     assert.ok(initial.length>0,name+' missing choices');
+     const reached=new Set();
+     for(let i=0;i<initial.length+2;i++){
+       await press('Space');
+       const focus=await evaluate(`(()=>{const b=document.querySelector('#switch-choices .switch-focus'),p=document.querySelector('#switch-panel');if(!b)return null;const r=b.getBoundingClientRect(),q=p.getBoundingClientRect();return {label:b.textContent,visible:r.top>=q.top-1&&r.bottom<=q.bottom+1&&r.left>=q.left-1&&r.right<=q.right+1,hit:b.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)),cut:b.scrollHeight>b.clientHeight+1||b.scrollWidth>b.clientWidth+1,scale:!window.__reflowStyles||window.__reflowStyles.filter(([e])=>e.matches('#switch-choices button')).every(([e,size])=>e.isConnected&&Math.abs(parseFloat(getComputedStyle(e).fontSize)-size*2)<.1)}})()`);
+       if(!focus)continue; // neutral scan stop
+       assert.ok(focus.visible&&focus.hit&&!focus.cut&&focus.scale,name+' '+width+'x'+height+' at '+scale+'x: '+JSON.stringify(focus));
+       reached.add(focus.label);
+     }
+     assert.deepEqual([...reached].sort(),[...new Set(initial)].sort(),name+' unreachable command at '+width+'x'+height);
+     await shot(name+'-'+width+'x'+height+'-'+scale+'x');
+     if(scale>1)await evaluate(`(()=>{for(const [e,,style] of window.__reflowStyles)if(style===null)e.removeAttribute('style');else e.setAttribute('style',style);delete window.__reflowStyles;return true})()`);
+   }
+   await send('Emulation.clearDeviceMetricsOverride');await sleep(400);
+   console.log('All commands reached and intact at compact, 320px and 200% text:',name);
+ };
  await send('Page.enable');
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('narbe-scan-settings',JSON.stringify({autoScan:false}));localStorage.setItem('narbe-voice-settings',JSON.stringify({ttsEnabled:false}))"});
  await send('Page.navigate',{url:url+'?switch=1&switchtest=1'});
@@ -94,6 +119,7 @@ try{
  await select(/Enter game/i);
  await wait('window.civ2SwitchDialog && window.civ2SwitchDialog.choices.length>0',180000);
  await shot('native-menu');
+ await reflow('engine-menu');
  console.log('Real WASM main menu:',await evaluate('window.civ2SwitchDialog'));
  // Advance each real engine dialog through the scanner, not the host API.
  const setupRules=[
@@ -170,6 +196,7 @@ try{
  await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',120000);
  await wait('document.documentElement.classList.contains("sw-map-active")');
  await fit();await shot('first-turn');
+ await reflow('first-turn');
  assert.ok(seen.has('OpenCiv2'));
  assert.ok(seen.has('Your Tribe'));
  assert.ok(seen.has('Type In Your Name'),'The name dialog was not met');
@@ -294,6 +321,7 @@ try{
    const orders=await labels();
    assert.ok(orders.some(l=>menu.includes(l))&&!orders.includes('Wait for later'),'Unit orders are not the game\'s Orders menu: '+JSON.stringify({orders,menu}));
    await fit();await shot('unit-orders-mirror');
+   await reflow('unit-orders');
    console.log('Unit orders from the game\'s menu:',menu);
    await chooseAcrossPages(/^Back to command council$/);
    await chooseAcrossPages(/^Explore map — browse only$/);
