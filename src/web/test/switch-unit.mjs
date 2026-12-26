@@ -49,6 +49,7 @@ assert.deepEqual(mapChoices.map(c=>[c.command,c.tile.x,c.tile.y]),[[16,4,2],[18,
 assert.ok(mapChoices.every(c=>c.tile.terrain>=0),'map browse never offers hidden terrain');
 const wrapped=mapBrowseDestinations({x:0,y:4},[{x:8,y:4,terrain:1}],{width:10,flat:false});
 assert.deepEqual(wrapped.map(c=>c.command),[22],'wrapped-world navigation crosses the horizontal seam');
+assert.equal(defaults.autoScan,true,'first run defaults to auto scan');
 assert.deepEqual(preferences(defaults, {scanInterval: 3000, autoScan: false, volume: 9}), {
   ...defaults, scanInterval: 3000, autoScan: false
 });
