@@ -61,6 +61,10 @@ try{
      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
      await sleep(250);
      if(scale>1)await evaluate(`(()=>{const p=document.querySelector('#switch-panel'),els=[...p.querySelectorAll('*')].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()));const sizes=els.map(e=>[e,parseFloat(getComputedStyle(e).fontSize),e.getAttribute('style')]);window.__reflowStyles=sizes;for(const [e,size] of sizes)e.style.setProperty('font-size',size*2+'px','important');return sizes.length})()`);
+     await sleep(200);
+     const columns=await evaluate(`getComputedStyle(document.querySelector('#switch-choices')).gridTemplateColumns.trim().split(' ').length`);
+     if(scale>1)assert.equal(columns,1,name+' enlarged commands need a readable single column');
+     if(width===853&&scale===1)assert.equal(columns,2,name+' ordinary compact commands should retain two columns');
      const initial=await evaluate(`[...document.querySelectorAll('#switch-choices button')].map(b=>b.textContent)`);
      assert.ok(initial.length>0,name+' missing choices');
      const reached=new Set();

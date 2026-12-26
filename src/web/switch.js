@@ -771,7 +771,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-message:not(.sw-lines) .sw-context{flex:1 0 auto;min-height:min-content;}
 .sw-message:not(.sw-lines) .sw-context p{min-height:1.35em;}
 .sw-message:not(.sw-lines) #switch-choices{flex:none;grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);align-content:start;}
-.switch-edition:not(.sw-lines) #switch-choices>button::before{content:'▶';visibility:hidden;font-size:.8em;flex:none;margin-right:.35em;}
+.switch-edition:not(.sw-lines) #switch-choices.sw-wide-choices{grid-template-columns:minmax(0,1fr);}
+.switch-edition:not(.sw-lines) #switch-choices>button::before{content:'▶︎';visibility:hidden;font-size:.8em;flex:none;margin-right:.35em;}
 .switch-edition:not(.sw-lines) #switch-choices>button.switch-focus::before{visibility:visible;}
 @media(prefers-reduced-motion:reduce){.switch-edition *, .switch-edition *::before,.switch-edition *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 `;
@@ -1197,6 +1198,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         choices.forEach(c=>{const b=document.createElement('button');b.textContent=c.label;b.onclick=()=>{c.run();refresh();};buttons.append(b);c.button=b;});
         document.documentElement.classList.toggle('sw-lines',!messageShown&&choices.some(c=>c.preview));
         fitChoices();
+        layoutChoices();
         if(messageShown&&!fitMessage(dialogText(nativeDialog))&&!message.more){message.more=true;signature='';heldAnnouncement=announcement;return refresh();}
         // (the scanner's items: one per choice, its label as its identity)
         const seen=new Map();
@@ -1277,9 +1279,19 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         else if(b.bottom>r.bottom-margin)panel.scrollTop+=b.bottom-r.bottom+margin;
     }
     panel.addEventListener('focusin',e=>{if(buttons.contains(e.target))revealChoice(e.target);});
+    // Keep two columns at the normal compact size, but switch to a single
+    // column when enlarged labels would have less than nine ems per cell.
+    // This is based on the rendered font (including browser text preferences),
+    // not an audit flag or a text-size cap.
+    function layoutChoices(){
+        const scale=Math.max(0,...[...buttons.children].map(b=>parseFloat(getComputedStyle(b).fontSize)||0));
+        const gap=parseFloat(getComputedStyle(buttons).columnGap)||0;
+        const single=!document.documentElement.classList.contains('sw-lines')&&scale*18+gap>buttons.clientWidth;
+        buttons.classList.toggle('sw-wide-choices',single);
+    }
     // A text-only zoom or changed font can alter intrinsic heights without
     // resizing the viewport or changing the scanner's current item.
-    if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>revealChoice(choices[hl.index]?.button)).observe(buttons);
+    if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{layoutChoices();revealChoice(choices[hl.index]?.button);}).observe(buttons);
     function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=readyText();revealChoice(choices[hl.index]?.button);}
     // (settings changed here are the hub's: one set for every hub game on this site)
     function change(patch){const q=splitSettings(patch);manager.updateSettings(q.scan);voice.updateSettings(q.voice);p=currentPrefs();paint();}
