@@ -768,9 +768,11 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .switch-edition:not(.sw-lines) #switch-panel{display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:auto;}
 .switch-edition:not(.sw-lines) #switch-panel>*{flex:none;}
 .switch-edition:not(.sw-lines) #switch-choices{flex:1 0 auto;grid-auto-rows:auto;min-height:min-content;align-content:stretch;}
-.sw-message:not(.sw-lines) .sw-context{flex:1 0 auto;min-height:min-content;}
+.sw-message:not(.sw-lines) #switch-panel>.sw-context{flex:1 1 0;min-height:min-content;}
+.sw-message:not(.sw-lines) #switch-panel>.sw-context:has(#sw-detail:empty){flex:none;}
 .sw-message:not(.sw-lines) .sw-context p{min-height:1.35em;}
 .sw-message:not(.sw-lines) #switch-choices{flex:none;grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);align-content:start;}
+.sw-message:not(.sw-lines) #switch-panel:has(#sw-detail:empty) #switch-choices{flex:1 0 auto;align-content:stretch;}
 .switch-edition:not(.sw-lines) #switch-choices.sw-wide-choices{grid-template-columns:minmax(0,1fr);}
 .switch-edition:not(.sw-lines) #switch-choices>button::before{content:'▶︎';visibility:hidden;font-size:.8em;flex:none;margin-right:.35em;}
 .switch-edition:not(.sw-lines) #switch-choices>button.switch-focus::before{visibility:visible;}

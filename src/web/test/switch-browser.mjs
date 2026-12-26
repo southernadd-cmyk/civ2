@@ -145,6 +145,13 @@ try{
    if(!dialog)continue;
    console.log('Setup dialog',dialog.title,JSON.stringify(dialog.choices));
    await shot('setup-'+step);
+   if(dialog.title==='Civ Tutorial'&&dialog.text.join(' ').length<240){
+     // A short native tutorial must use the available message area, not
+     // collapse to a single line with a redundant More button.
+     await wait('document.querySelector("#sw-heading")?.textContent==="Civ Tutorial"');
+     const full=dialog.text.join(' ').replace(/\s+/g,' ').trim();
+     await wait(String.raw`document.querySelector("#sw-detail")?.textContent.replace(/\s+/g," ").trim()===`+JSON.stringify(full));
+   }
    // CVP3: the name picker (P5): the leader's name typed letter by letter
    // (and the world's size typed in numbers, that of a small world)
    if(/Type In Your Name|Custom World Size/i.test(dialog.title)&&dialog.edits?.length){
