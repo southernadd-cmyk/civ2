@@ -1,6 +1,6 @@
 // Experimental scanner for real browser controls and read-only terrain.
 import {profile, getSetting, setSetting} from './profile.js';
-export const defaults = Object.freeze({autoScan:false,scanInterval:2000,inputSensitivity:50,spaceBrake:true,waitForSpeech:false,parking:'off',loopsBeforeParking:2,ttsEnabled:true,rate:1,pitch:1,volume:1,voiceName:''});
+export const defaults = Object.freeze({autoScan:true,scanInterval:2000,inputSensitivity:50,spaceBrake:true,waitForSpeech:false,parking:'off',loopsBeforeParking:2,ttsEnabled:true,rate:1,pitch:1,volume:1,voiceName:''});
 export function preferences(p, patch) {
     const q={...p,...patch}, r={...defaults};
     for(const k of ['autoScan','spaceBrake','waitForSpeech','ttsEnabled']) if(typeof q[k]==='boolean') r[k]=q[k];
@@ -371,6 +371,9 @@ export async function installSwitch() {
             if(localStorage.getItem('narbe-scan-settings')===null)manager.updateSettings(q.scan);
             if(localStorage.getItem('narbe-voice-settings')===null)voice.updateSettings(q.voice);
             localStorage.removeItem('civ2-switch-settings');}}catch{}
+    // Standalone first run: one switch auto-scans. Saved scan settings (hub or
+    // standalone, including a saved two-switch choice) are left untouched.
+    try{if(standalone&&localStorage.getItem('narbe-scan-settings')===null)manager.updateSettings({autoScan:true});}catch{}
     const currentPrefs=()=>({...defaults,...manager.getSettings(),...voice.getSettings()});
     let p=currentPrefs(),choices=[],signature='',hl={index:-1,parked:false,braked:false};
     manager.subscribe(()=>{p=currentPrefs();});voice.onSettingsChange(()=>{p=currentPrefs();});
