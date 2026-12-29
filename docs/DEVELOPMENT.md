@@ -100,7 +100,10 @@ as a user starts it, without the original game: `tools/smoke-test.sh PROGRAM OUT
 empty game folder (OpenCiv2's own files, HD graphics) with `CIV2_TEST_QUIT_AT_MENU=1`, which saves
 the screen (`main-menu.bmp`), logs `smoke: main menu shown` and quits once the main menu is up
 (`src/platform/replay.c`; unset, nothing of it runs); two minutes at most, its logs and
-screenshots kept as the artifacts `smoke-*`.  Only if all three pass is the release published.
+screenshots kept as the artifacts `smoke-*`.  Windows and Linux are published once both pass.
+macOS is added on its own once it passes, as GitHub may have no Mac free for it: until then the
+release keeps its earlier macOS package, and its notes say which build each is
+(`tools/release-notes.sh`).
 The same locally, on the Linux package (the release's Package step's folder):
 `xvfb-run -a tools/smoke-test.sh pkg/OpenCiv2/OpenCiv2 run/smoke`.
 

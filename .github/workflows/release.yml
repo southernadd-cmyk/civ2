@@ -16,8 +16,11 @@
 # openciv2/openciv2-assets (the HD art's too) at the commit pinned in data/own-assets.json (tools/build_own_assets.py, the
 # job own-assets, its download and result cached).  Before publishing, each
 # package is started on a runner of its system as a user would, without the
-# original game, to the main menu (the job smoke: tools/smoke-test.sh); only
-# if all three get there are they published.
+# original game, to the main menu (tools/smoke-test.sh: the jobs smoke and
+# smoke-macos).  Windows and Linux are published once both get there; macOS on
+# its own once it does (publish-macos), as GitHub may have no Mac free for it:
+# until then the release keeps its earlier macOS package, and its notes say
+# which build each is (tools/release-notes.sh).
 name: Build and release
 
 on:
@@ -416,10 +419,10 @@ jobs:
   # system without the original game (tools/smoke-test.sh: an empty game
   # folder, OpenCiv2's own files and HD graphics) until the main menu is
   # shown, then quit (CIV2_TEST_QUIT_AT_MENU); at most 2 minutes.  Published
-  # only if all three pass.  Their logs and screenshots kept as the
-  # artifacts smoke-windows, smoke-linux and smoke-macos.
+  # only if both pass (macOS: smoke-macos, below).  Their logs and screenshots
+  # kept as the artifacts smoke-windows and smoke-linux.
   smoke:
-    needs: [windows, linux, macos]
+    needs: [windows, linux]
     strategy:
       fail-fast: false
       matrix:
@@ -428,8 +431,6 @@ jobs:
             os: windows-latest
           - package: linux
             os: ubuntu-latest
-          - package: macos
-            os: macos-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -455,14 +456,6 @@ jobs:
           linux)
             tar xzf dl/OpenCiv2-linux-x86_64.tar.gz -C user
             echo "PROGRAM=user/OpenCiv2/OpenCiv2" >> "$GITHUB_ENV" ;;
-          macos)
-            # (Archive Utility's way; the quarantine removed as README.txt
-            # says, where a download in a browser set it; the ad hoc
-            # signature checked, which Apple silicon needs to run it)
-            ditto -x -k dl/OpenCiv2-macos.zip user
-            xattr -dr com.apple.quarantine user/pkg/OpenCiv2.app 2>/dev/null || true
-            codesign --verify --deep --strict --verbose=2 user/pkg/OpenCiv2.app
-            echo "PROGRAM=user/pkg/OpenCiv2.app/Contents/MacOS/OpenCiv2" >> "$GITHUB_ENV" ;;
           esac
           ls -la user/*
       - name: Started to the main menu, then quit
@@ -487,8 +480,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The same for macOS, apart: Windows and Linux do not wait for a Mac
+  smoke-macos:
+    needs: macos
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: tools/smoke-test.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dl
+      - name: Unpack, as a user does
+        # (Archive Utility's way; the quarantine removed as README.txt
+        # says, where a download in a browser set it; the ad hoc
+        # signature checked, which Apple silicon needs to run it)
+        run: |
+          mkdir -p user
+          ditto -x -k dl/OpenCiv2-macos.zip user
+          xattr -dr com.apple.quarantine user/pkg/OpenCiv2.app 2>/dev/null || true
+          codesign --verify --deep --strict --verbose=2 user/pkg/OpenCiv2.app
+          ls -la user/*
+      - name: Started to the main menu, then quit
+        run: bash tools/smoke-test.sh user/pkg/OpenCiv2.app/Contents/MacOS/OpenCiv2 run/smoke
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-macos
+          path: |
+            run/smoke/*.log
+            run/smoke/*.bmp
+            run/smoke/*.png
+            run/smoke/*.xwd
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Windows and Linux, without waiting for macOS
   publish:
-    needs: [windows, linux, macos, smoke]
+    needs: [windows, linux, smoke]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -496,19 +529,51 @@ jobs:
           ref: ${{ env.SHA }}
       - uses: actions/download-artifact@v8
         with:
+          name: windows
           path: out
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: out
       - name: Publish as the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git tag -f latest
           git push -f origin latest
-          notes="Build of ${SHA::7} for Windows, Linux (x86-64) and macOS (Apple silicon and Intel): one program that sets the game up from your copy of Civilization II Multiplayer Gold Edition, with the music from a disc image of its CD, else OpenCiv2's own (see README.txt in each)."
-          if gh release view latest >/dev/null 2>&1; then
+          if old=$(gh release view latest --json body --jq .body); then
+            notes=$(printf '%s\n' "$old" | sh tools/release-notes.sh pc "$SHA")
             gh release edit latest --title "Latest build" --notes "$notes" --prerelease=false --latest
           else
+            notes=$(sh tools/release-notes.sh pc "$SHA" </dev/null)
             gh release create latest --title "Latest build" --notes "$notes" --latest
           fi
-          gh release upload latest out/OpenCiv2-windows.zip out/OpenCiv2-linux-x86_64.tar.gz out/OpenCiv2-macos.zip --clobber
+          gh release upload latest out/OpenCiv2-windows.zip out/OpenCiv2-linux-x86_64.tar.gz --clobber
           gh release delete-asset latest civ2-reconstructed-windows.zip -y || true
+
+  # macOS, added to the release above once a Mac has built and started it
+  publish-macos:
+    needs: [publish, smoke-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: out
+      - name: Add to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # (an old run's jobs run again: not over a newer release)
+          latest=$(git ls-remote origin refs/tags/latest | cut -f 1)
+          if [ "$latest" != "$SHA" ]; then
+            echo "::warning::macOS not added: the release is now of ${latest:0:7}, not ${SHA::7}"
+            exit 0
+          fi
+          gh release upload latest out/OpenCiv2-macos.zip --clobber
+          old=$(gh release view latest --json body --jq .body)
+          notes=$(printf '%s\n' "$old" | sh tools/release-notes.sh macos "$SHA")
+          gh release edit latest --notes "$notes"
