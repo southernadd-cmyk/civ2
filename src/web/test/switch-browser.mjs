@@ -259,6 +259,21 @@ try{
    await wait('window.civ2SwitchTargets?.tiles.some(t=>t.terrain>=0&&t.box[2]===96&&t.box[3]===48)');
    console.log('New Switch maps start at the engine’s 150% tile zoom, not a CSS crop.');
  }
+ // Measure the actual rendered active-unit tile, allowing native map-edge
+ // clamping near poles/flat-world edges and the staggered tile parity.
+ async function assertActiveMapCentred(){
+   const r=await evaluate(`(()=>{const {unit}=window.civ2SwitchState||{},v=window.civ2SwitchView,m=window.civ2SwitchMap;
+     const t=window.civ2SwitchTargets?.tiles.find(t=>t.x===unit?.x&&t.y===unit?.y);
+     return {unit,v,m,box:t?.box};})()`);
+   assert.ok(r.box,'Active unit tile is missing from the visible map: '+JSON.stringify(r));
+   const {unit,v,m,box:[x,y,w,h]}=r;
+   const dx=Math.abs(x+w/2-v.x-v.w/2),dy=Math.abs(y+h/2-v.y-v.h/2);
+   const allowedY=Math.max(0,v.h/2-Math.min(unit.y,m.height-1-unit.y)*h/2)+h*1.5;
+   const allowedX=(m.flat?Math.max(0,v.w/2-Math.min(unit.x,m.width-1-unit.x)*w/2):0)+w*1.5;
+   assert.ok(dx<=allowedX&&dy<=allowedY,'Active unit not centred within native map bounds: '+JSON.stringify({r,dx,dy,allowedX,allowedY}));
+   console.log('Active map centred:',JSON.stringify({unit,dx,dy}));
+ }
+ await assertActiveMapCentred();
  await shot('map-only');
  // CVQA03: inspect actual revealed terrain, move to a known land tile,
  // then found a city. Reads are observations only; all actions use keys.
@@ -407,6 +422,28 @@ try{
    await settleGameplay(unitReady);
    await wait('window.civ2SwitchTargets?.tiles.filter(t=>t.terrain>=0).length>8',30000);
    await chooseAcrossPages(/^Explore map — browse only$/);
+   // Pan using the actual scan menu, leave it idle, and verify no automatic
+   // recentering occurs until the explicit Center command is selected.
+   const panUnit=(await state()).unit;
+   const panLabels=await labels();
+   let pan=panLabels.find(l=>/^Pan /.test(l));
+   if(!pan){
+     for(let i=0;i<6&&!pan&&(await labels()).some(l=>/^Next page/.test(l));i++){
+       await select(/^Next page/);pan=(await labels()).find(l=>/^Pan /.test(l));
+     }
+   }
+   assert.ok(pan,'No nearby revealed tile offered for panning');
+   await select({test:l=>l===pan});
+   await wait('window.civ2SwitchFocus && (window.civ2SwitchFocus.x!=='+panUnit.x+' || window.civ2SwitchFocus.y!=='+panUnit.y+')');
+   const panFocus=await evaluate('window.civ2SwitchFocus');
+   await sleep(1200);
+   assert.deepEqual(await evaluate('window.civ2SwitchFocus'),panFocus,'Manual pan was overridden while scanning');
+   assert.equal((await state()).unit.id,panUnit.id);
+   assert.equal((await state()).unit.x,panUnit.x);
+   assert.equal((await state()).unit.y,panUnit.y);
+   await chooseAcrossPages(/^Center map on active unit$/);
+   await wait('window.civ2SwitchFocus?.x==='+panUnit.x+' && window.civ2SwitchFocus?.y==='+panUnit.y);
+   await assertActiveMapCentred();
    await chooseAcrossPages(/^Browse tiles on the map$/);
    await wait('document.querySelector("#sw-heading")?.textContent==="Choose a tile"');
    await press('Space');
@@ -504,6 +541,7 @@ try{
  }
  assert.ok(moved,'No movement to a revealed land tile was verified');
  await settleGameplay('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');
+ await assertActiveMapCentred();
  await fit();await shot('unit-moved');
  // The engine may republish the active unit just after a move; the panel
  // then correctly returns to the command council. Open Unit orders and
@@ -1039,6 +1077,7 @@ try{
    }
    await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',60000);
    assert.equal(await evaluate('window.civ2SwitchLeader'),leader);
+   await assertActiveMapCentred();
    console.log('Quick Play reached the first turn:',await evaluate('window.civ2SwitchState'));
  }
 

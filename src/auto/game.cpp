@@ -145,6 +145,22 @@ extern "C" __attribute__((import_module("host"), import_name("host_switch_turn")
 void host_switch_turn(int turn,int human);
 static void switch_state(int phase);
 static int switch_focus_x = -1, switch_focus_y = -1, switch_focus_unit_id = 0;
+extern "C" __attribute__((import_module("host"), import_name("host_switch_enabled")))
+int host_switch_enabled();
+// Follow a newly active unit or an actual movement, not every scanner poll.
+// For a loaded game, keep the first saved view until the active unit changes.
+static int switch_follow_id = 0, switch_follow_x = -1, switch_follow_y = -1;
+static bool switch_follow_on = false;
+static void switch_follow_unit(const Unit &u) {
+  if (!host_switch_enabled()) return;
+  const bool changed = switch_follow_id != u.id || switch_follow_x != u.x || switch_follow_y != u.y;
+  if (!changed) return;
+  if (switch_follow_id || switch_follow_on) {
+    mapview_center_if_moved(u.x,u.y);
+    switch_focus_unit_id=u.id; switch_focus_x=u.x; switch_focus_y=u.y;
+  }
+  switch_follow_id=u.id; switch_follow_x=u.x; switch_follow_y=u.y;
+}
 extern "C" __attribute__((import_module("host"), import_name("host_switch_focus")))
 void host_switch_focus(int x,int y);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_map")))
@@ -655,6 +671,7 @@ static void switch_state(int phase) {
     if (switch_focus_unit_id != u.id) {
       switch_focus_unit_id=u.id; switch_focus_x=u.x; switch_focus_y=u.y;
     }
+    switch_follow_unit(u);
     host_switch_state(phase, game.turn, slot, u.id, u.type,
                       u.x, u.y, u.owner, u.moves_used, u.orders);
     host_switch_focus(switch_focus_x,switch_focus_y);
@@ -1081,6 +1098,11 @@ void __cdecl game_session_begin(void)
   int i;
   
   game_session_active = 1;
+#ifdef __wasm__
+  switch_follow_id=0; switch_follow_x=switch_follow_y=-1;
+  switch_focus_unit_id=0; switch_focus_x=switch_focus_y=-1;
+  switch_follow_on=turn_loop.resume_civ == 0 || destroyed_civ_count_block.saved_layout_valid == 0;
+#endif
   if ((((turn_loop.resume_civ == '\0') && (game.turn == 0)) && (game.multiplayer != '\0')) &&
      ((mp_options.show_human_starts != 0 || (game.difficulty == DIFF_CHIEFTAIN)))) {
     y2 = 0;
