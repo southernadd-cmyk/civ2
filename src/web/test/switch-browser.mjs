@@ -87,6 +87,22 @@ try{
  await send('Page.navigate',{url:url+'?switch=1&switchtest=1'});
  await wait('window.civ2Start && document.querySelector("#switch-choices button")');
  await fit();await shot('launch');
+ // A real Pause gesture on the save-export action must not activate it.
+ // Count attempts and prevent a real download if this regression returns.
+ await evaluate(`(()=>{window.__swExportClicks=0;document.getElementById('export-saves').addEventListener('click',e=>{
+   window.__swExportClicks++;e.preventDefault();e.stopImmediatePropagation();},{capture:true});
+   window.NarbeScanManager.updateSettings({autoScan:true,spaceBrake:true,scanSpeedIndex:0});return true})()`);
+ const currentChoice='document.querySelector("#switch-choices .switch-focus")?.textContent||""';
+ await wait('/Export saved games/.test('+currentChoice+')',15000);
+ await press('Space');
+ await wait('document.querySelector("#switch-status")?.textContent.includes("Paused")');
+ await sleep(1400);
+ assert.match(await evaluate(currentChoice),/Export saved games/,'Pause should hold the highlight');
+ assert.equal(await evaluate('window.__swExportClicks'),0,'Pause must not export saves');
+ await press('Space');
+ await wait('!document.querySelector("#switch-status")?.textContent.includes("Paused")');
+ assert.equal(await evaluate('window.__swExportClicks'),0,'Resume must not export saves');
+ await evaluate('window.NarbeScanManager.updateSettings({autoScan:false,spaceBrake:true,scanSpeedIndex:1});true');
  await select(/Interactive tutorial/i);
  await wait('document.documentElement.classList.contains("sw-help-active")');
  await select(/Next lesson/i);
@@ -145,10 +161,10 @@ try{
    if(!dialog)continue;
    console.log('Setup dialog',dialog.title,JSON.stringify(dialog.choices));
    await shot('setup-'+step);
-   if(dialog.title==='Civ Tutorial'&&dialog.text.join(' ').length<240){
+   if(/^Civ Tutorial(?:: (?:Choose a capital site|Found your capital here))?$/.test(dialog.title)&&dialog.text.join(' ').length<240){
      // A short native tutorial must use the available message area, not
      // collapse to a single line with a redundant More button.
-     await wait('document.querySelector("#sw-heading")?.textContent==="Civ Tutorial"');
+     await wait('document.querySelector("#sw-heading")?.textContent==='+JSON.stringify(dialog.title));
      const full=dialog.text.join(' ').replace(/\s+/g,' ').trim();
      await wait(String.raw`document.querySelector("#sw-detail")?.textContent.replace(/\s+/g," ").trim()===`+JSON.stringify(full));
    }
@@ -240,6 +256,8 @@ try{
    for(let end=Date.now()+8000;Date.now()<end&&!(Math.abs(m.w-m.gw)<=8&&Math.abs(m.h-m.gh)<=8);){await sleep(250);m=await measure();}
    assert.ok(Math.abs(m.w-m.gw)<=8&&Math.abs(m.h-m.gh)<=8,'Map not given the area\'s shape '+m.info);
    console.log('Map only:',m.info);
+   await wait('window.civ2SwitchTargets?.tiles.some(t=>t.terrain>=0&&t.box[2]===96&&t.box[3]===48)');
+   console.log('New Switch maps start at the engine’s 150% tile zoom, not a CSS crop.');
  }
  await shot('map-only');
  // CVQA03: inspect actual revealed terrain, move to a known land tile,
@@ -1001,8 +1019,9 @@ try{
    await wait('window.civ2SwitchDialog?.title==="OpenCiv2" && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Quick Play/.test(b.textContent))',180000);
    if(!stop){await fit();await shot('quick-play-offer');}
    const autosaves=await evaluate('[...window.civ2Fs.files.keys()].filter(k=>/_auto\\.sav$/i.test(k))');
-   await select(/^Quick Play/);
+   await select(/^Quick Play — start/);
    await wait('document.querySelector("#sw-heading")?.textContent==="Quick Play"');
+   assert.match(await evaluate('document.querySelector("#sw-detail")?.textContent||""'),/Starting a small world.*Automatic civilization choice:|Starting a small world.*You will choose your tribe/);
    if(stop){
      await picks(/^Stop — answer the rest myself$/);
      await wait('window.civ2SwitchDialog && window.civ2SwitchDialog.title!=="OpenCiv2" && document.querySelector("#sw-heading")?.textContent===window.civ2SwitchDialog.title',30000);
@@ -1023,6 +1042,26 @@ try{
    console.log('Quick Play reached the first turn:',await evaluate('window.civ2SwitchState'));
  }
 
+ // An iframe, like the actual Hub. A raw Pause-role Space arriving before the
+ // child's settings sync (its brake is disabled) must still never select.
+ // Parent one-switch mode explicitly translates physical input to Enter.
+ await send('Page.navigate',{url:url+'?pause-role-test=1'});
+ await wait('document.readyState==="complete"');
+ await evaluate('document.open();document.write('+JSON.stringify('<!DOCTYPE html><html><body style="margin:0"><iframe id="game-frame" sandbox="allow-scripts allow-same-origin allow-pointer-lock" style="border:0;position:fixed;inset:0;width:100%;height:100%" src="'+url+'?switch=1"></iframe></body></html>')+');document.close()');
+ const frame='document.getElementById("game-frame").contentWindow';
+ await wait(frame+'.document.querySelector("#switch-choices button")',30000);
+ await evaluate(`(()=>{const w=${frame};w.__exportAttempts=0;w.document.getElementById('export-saves').addEventListener('click',e=>{
+    w.__exportAttempts++;e.preventDefault();e.stopImmediatePropagation();},{capture:true});
+    w.NarbeScanManager.updateSettings({autoScan:true,spaceBrake:false,scanSpeedIndex:0});
+    document.getElementById('game-frame').focus();return true})()`);
+ const frameChoice=frame+'.document.querySelector("#switch-choices .switch-focus")?.textContent||""';
+ await wait('/Export saved games/.test('+frameChoice+')',20000);
+ await press('Space');
+ assert.equal(await evaluate(frame+'.__exportAttempts'),0,'Unresolved child brake must never select');
+ await wait('/Export saved games/.test('+frameChoice+')',20000);
+ await press('Enter');
+ assert.equal(await evaluate(frame+'.__exportAttempts'),1,'Hub-mapped Select still works in single-input mode');
+ console.log('Embedded raw Pause was consumed with a disabled child brake; Enter selected as expected.');
 
 
 }finally{if(b)await b.close();server.close();work.remove();}

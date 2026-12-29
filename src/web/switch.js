@@ -17,7 +17,54 @@ export function dialogHeading(d){
     return d.title||'Decision';
 }
 export function cycleSetting(value,values){return values[(values.indexOf(value)+1)%values.length];}
-export const switchGuidance=auto=>auto?'Wait for the highlight. Press your switch to choose.':'The Next switch moves the highlight. The Select switch chooses. Hold Next to go back.';
+export const switchGuidance=(auto,pause=false)=>auto?(pause?'Wait for the highlight. The Pause switch pauses or resumes scanning. The Select switch chooses.':'Wait for the highlight. Press your switch to choose.'):'The Next switch moves the highlight. The Select switch chooses. Hold Next to go back.';
+
+// An embedded game receives the Hub's resolved roles: either physical key is
+// translated to Enter in one-switch mode; raw Space is the Next / Pause role.
+// Standalone retains its explicit one-switch setting with both keys selecting.
+// A temporarily unavailable brake must never turn a Pause press into Select.
+export function switchKeyRole(key,{autoScan,spaceBrake},embedded=false){
+    if(key==='Enter'||key==='NumpadEnter')return 'select';
+    if(key!=='Space')return null;
+    return !autoScan?'next':embedded||spaceBrake?'pause':'select';
+}
+export function createSwitchInput({scanner,settings,scanInterval,embedded=false,refresh=()=>{},hidden=()=>false,
+    setTimer=setTimeout,clearTimer=clearTimeout}){
+    let held=null,holdTimer=0;
+    function cancel(){
+        clearTimer(holdTimer);holdTimer=0;held=null;scanner.cancelInput();
+    }
+    function down(key,repeat=false){
+        if((key!=='Space'&&key!=='Enter'&&key!=='NumpadEnter')||repeat||held||hidden())return false;
+        refresh();
+        const press={key,role:switchKeyRole(key,settings(),embedded),reverse:false};held=press;
+        if(press.role==='pause'){scanner.brakePress();return true;}
+        scanner.setInputHeld(true);
+        if(press.role==='next'){
+            const backwards=()=>{
+                if(held!==press)return;
+                press.reverse=true;scanner.step(-1);
+                holdTimer=setTimer(backwards,scanInterval());
+            };
+            holdTimer=setTimer(backwards,500);
+        }
+        return true;
+    }
+    function up(key){
+        if(held?.key!==key)return false;
+        const press=held;held=null;clearTimer(holdTimer);holdTimer=0;
+        // The role is captured at press, not reinterpreted at release.
+        // Even if brakePress() was rejected or the scanner changed context,
+        // its release is consumed and does not confirm a different action.
+        if(press.role==='pause'){scanner.brakeRelease();return true;}
+        scanner.setInputHeld(false);
+        if(!press.reverse){
+            if(press.role==='next')scanner.step(1);else scanner.select();
+        }
+        return true;
+    }
+    return {down,up,cancel};
+}
 export const tutorialLessons=Object.freeze([
     {title:'Your civilization',text:'Build cities, explore the world, discover technologies and guide your people through history. The game waits for your decisions during your turn.',tip:'Begin with a small world and the easiest difficulty.'},
     {title:'Practice scanning',practice:'choice',text:'Wait for the highlight and press your switch to choose.',tip:'Select the practice choice to complete this exercise.'},
@@ -356,7 +403,7 @@ export const QUICK_PLAY=Object.freeze([
     ['Type In Your Name','Accept default values'],
     ['Choose Your City Style','Classical Forum']
 ]);
-export const QUICK_PLAY_LABEL='Quick Play — small world, easiest level';
+export const QUICK_PLAY_LABEL='Quick Play — start small world (easiest)';
 // The game saves by itself from the first turn, in a file named from its
 // leader's first two letters, over any there: so Quick Play leads the first of
 // these tribes with no such file (paths: the game's files), null when all have
@@ -366,7 +413,7 @@ export function quickPlayTribe(paths){
     const saved=new Set([...paths].map(p=>/(?:^|\/)(..)_auto\.sav$/i.exec(p)?.[1].toLowerCase()));
     return QUICK_PLAY_TRIBES.find(([,leader])=>!saved.has(leader.slice(0,2).toLowerCase()))||null;
 }
-export function quickPlayText(tribe){return 'Setting up a small world at the easiest level, with 3 rivals. '+(tribe?'You will lead the '+tribe[0]+'.':'You will choose your tribe.');}
+export function quickPlayText(tribe){return 'Starting a small world at the easiest level, with 3 rivals. '+(tribe?'Automatic civilization choice: '+tribe[0]+' (first leader without an autosave).':'You will choose your tribe. All Quick Play leaders already have autosaves.');}
 // The answer to a question at a step: {index, values} (values: an edit
 // dialog's own suggestions), or null when it is not the one expected
 export function quickPlayAnswer(d,step,tribe=null){
@@ -433,7 +480,7 @@ export async function installSwitch() {
     document.body.append(helpView);
     let helpKey='';
     function openHelp(){helpReturn=menu;helpPage=0;practiceState='start';signature='';refresh();say(tutorialLessons[0].text);}
-    const lessonText=lesson=>lesson.practice==='choice'?switchGuidance(p.autoScan):lesson.text;
+    const lessonText=lesson=>lesson.practice==='choice'?switchGuidance(p.autoScan,p.spaceBrake):lesson.text;
     function helpChoices(){
         const lesson=tutorialLessons[helpPage];
         const go=i=>{helpPage=i;practiceState='start';signature='';refresh();say(tutorialLessons[i].title+'. '+lessonText(tutorialLessons[i]));};
@@ -475,7 +522,7 @@ export async function installSwitch() {
             for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',secondsLabel(p.scanInterval)],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Scan pause (optional second switch)',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
                 const item=add('div','',g,'sw-setting-card');add('strong',value,item);add('small',label,item);
             }
-            add('footer',switchGuidance(p.autoScan));
+            add('footer',switchGuidance(p.autoScan,p.spaceBrake));
         }
     }
     function secondsLabel(ms){return ms/1000+(ms===1000?' second':' seconds');}
@@ -813,6 +860,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
 .sw-message:not(.sw-lines) .sw-context p{min-height:1.35em;}
 .sw-message:not(.sw-lines) #switch-choices{flex:none;grid-auto-rows:minmax(clamp(44px,9vh,76px),auto);align-content:start;}
 .sw-message:not(.sw-lines) #switch-panel:has(#sw-detail:empty) #switch-choices{flex:1 0 auto;align-content:stretch;}
+.sw-quick .sw-context p{display:block;max-height:none;overflow:visible;}
 .switch-edition:not(.sw-lines) #switch-choices.sw-wide-choices{grid-template-columns:minmax(0,1fr);}
 .switch-edition:not(.sw-lines) #switch-choices>button::before{content:'▶︎';visibility:hidden;font-size:.8em;flex:none;margin-right:.35em;}
 .switch-edition:not(.sw-lines) #switch-choices>button.switch-focus::before{visibility:visible;}
@@ -897,6 +945,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         // (held while the page's own message or the Menu is open)
         if(quick&&!d&&!globalMenu)quickPlay(window.civ2SwitchDialog,launch);
         const nativeDialog=quick?null:window.civ2SwitchDialog, gameWindow=quick||nativeDialog?null:window.civ2SwitchWindow;
+        document.documentElement.classList.toggle('sw-quick',!!quick&&!d&&!globalMenu);
         let list=[],key='';
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
         else if(quick){
@@ -1251,7 +1300,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':quick&&!globalMenu?'Quick Play':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):quick&&!globalMenu?quickPlayText(quick.tribe):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
-        footer.textContent=(p.autoScan?'Wait for highlight • Press your switch to choose':'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
+        footer.textContent=(p.autoScan?(p.spaceBrake?'Pause switch: pause/resume • Select switch: choose':'Wait for highlight • Press your switch to choose'):'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit
         // and turn: its choices renewed in place, the highlight where it is)
@@ -1270,11 +1319,16 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         scanner.sync({key:signature,items:choices.map(c=>{const n=(seen.get(c.label)||0)+1;seen.set(c.label,n);return {id:n>1?c.label+' ('+n+')':c.label,label:c.label,element:c.button,choice:c};})});
         paint();if(announcement)announce(announcement);
     }
-    function readyText(){return hl.parked?'Parked — Press your switch to resume':'Ready — '+(p.autoScan?'automatic scan':'Press Next switch to scan');}
-    // The status line: words the panel already shows are said, not shown again
+    function readyText(){return hl.parked?(p.autoScan&&p.spaceBrake?'Parked — Select switch resumes':'Parked — Press your switch to resume'):
+        hl.braked?'Scanning paused':!choices.length?'Working — waiting for choices':p.autoScan?'No choice highlighted — wait for scan':'Press Next switch to scan';}
+    function scanStatusText(){
+        return hl.index>=0&&!hl.parked?(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length:readyText();
+    }
+    // The status line: words the panel already shows are said, not shown again.
+    // Preserve its visible scan state when the announcement is already visible.
     function announce(text){
         const shown=document.documentElement.classList.contains('sw-message')||(heading.textContent+' '+detail.textContent).includes(text);
-        if(shown)status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:text}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:readyText()}));
+        if(shown)status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:text}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:scanStatusText()}));
         else status.textContent=text;
         say(text);
     }
@@ -1357,7 +1411,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     // A text-only zoom or changed font can alter intrinsic heights without
     // resizing the viewport or changing the scanner's current item.
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{layoutChoices();revealChoice(choices[hl.index]?.button);}).observe(buttons);
-    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:(hl.braked?'Paused · ':'')+'Choice '+(hl.index+1)+' of '+choices.length}));}else status.textContent=readyText();revealChoice(choices[hl.index]?.button);}
+    function paint(){drawTargets(menu==='target'&&!globalMenu?choices[hl.index]?.tiles:null);choices.forEach((c,i)=>{const active=i===hl.index;c.button.classList.toggle('switch-focus',active);if(active)c.button.setAttribute('aria-current','step');else c.button.removeAttribute('aria-current');if(c.element)c.element.classList.toggle('switch-focus',active);});researchView.querySelectorAll('[data-advance]').forEach(cell=>cell.classList.toggle('sw-target',Number(cell.dataset.advance)===choices[hl.index]?.advance));const label=choices[hl.index]?.label;if(label&&!hl.parked){status.replaceChildren(Object.assign(document.createElement('span'),{className:'sw-sr',textContent:label}),Object.assign(document.createElement('span'),{ariaHidden:'true',textContent:scanStatusText()}));}else status.textContent=readyText();revealChoice(choices[hl.index]?.button);}
     // (settings changed here are the hub's: one set for every hub game on this site)
     function change(patch){const q=splitSettings(patch);manager.updateSettings(q.scan);voice.updateSettings(q.voice);p=currentPrefs();paint();}
     // The hub's shared scanner: scanning, Space brake, parking, wait for speech
@@ -1368,17 +1422,15 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
     // Keys as the hub's games take them (after the shared input guard):
     // Enter selects on release; Space steps (Step mode; held, steps back) or
     // brakes (Auto Scan)
-    let held=null,brake=false,reverse=false,holdTimer=0;
+    const input=createSwitchInput({scanner,settings:()=>manager.getSettings(),scanInterval:()=>manager.getScanInterval(),
+        embedded:!standalone,refresh,hidden:()=>document.hidden});
     const keyCode=e=>e.code==='NumpadEnter'?'Enter':e.code;
-    function cancelInput(){clearTimeout(holdTimer);held=null;reverse=false;brake=false;scanner.cancelInput();}
-    window.addEventListener('keydown',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();if(e.repeat||held||document.hidden)return;
-        refresh();held=k;reverse=false;brake=k==='Space'&&scanner.brakePress();if(!brake)scanner.setInputHeld(true);
-        if(k==='Space'&&!manager.getSettings().autoScan){const backwards=()=>{reverse=true;scanner.step(-1);holdTimer=setTimeout(backwards,manager.getScanInterval());};holdTimer=setTimeout(backwards,500);}},true);
-    window.addEventListener('keyup',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();if(held!==k)return;clearTimeout(holdTimer);held=null;
-        if(brake){scanner.brakeRelease();brake=false;return;}scanner.setInputHeld(false);if(reverse){reverse=false;return;}
-        if(k==='Space'&&!manager.getSettings().autoScan)scanner.step(1);else scanner.select();},true);
-    window.addEventListener('blur',cancelInput);window.addEventListener('narbe-input-cancelled',cancelInput);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelInput();});
+    window.addEventListener('keydown',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;
+        e.preventDefault();e.stopImmediatePropagation();input.down(k,e.repeat);},true);
+    window.addEventListener('keyup',e=>{const k=keyCode(e);if(k!=='Space'&&k!=='Enter')return;
+        e.preventDefault();e.stopImmediatePropagation();input.up(k);},true);
+    window.addEventListener('blur',input.cancel);window.addEventListener('narbe-input-cancelled',input.cancel);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)input.cancel();});
     setInterval(()=>{if(!document.hidden)refresh();},100);
     refresh();
 }
