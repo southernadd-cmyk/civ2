@@ -38,7 +38,7 @@ const log = (...a) => console.log('[' + name + ']', ...a);
 
 // Never chosen by the wandering player: what leaves the game, replaces it,
 // or changes the settings the run is about
-const AVOID = /^(Exit switch mode|Leave switch mode|Load |Accessibility settings|Tutorial and help|Interactive tutorial|Export|Import|Music: |Game options|Save or load|Save game|Read |Repeat |Menu…$|REVOLUTION|Retire|Quit|Disband|Confirm: Disband|Cancel$)/i;
+const AVOID = /^(Exit switch mode|Exit game|Leave switch mode|Return to hub|Load |Accessibility settings|Tutorial and help|Interactive tutorial|Export|Import|Music: |Game options|Save or load|Save game|Read |Repeat |Menu…$|REVOLUTION|Retire|Quit|Disband|Confirm: Disband|Cancel$)/i;
 const LEAVE = /^(Close|OK|Done|Continue|Finish|Back( |$)|Cancel$|No\b|Never ?mind|Exit)/i;
 const SETUP = [
     [/OpenCiv2/i, /Start a New Game/i], [/Choose Size of World/i, /^Small/i], [/Difficulty/i, /Chieftain/i],
