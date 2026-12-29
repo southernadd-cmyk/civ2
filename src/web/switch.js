@@ -341,6 +341,42 @@ export function messageParagraphs(lines){return (lines||[]).map(l=>l==='\n'?l:l.
 export function spokenParts(parts){return parts.filter(Boolean).map((s,i,all)=>i<all.length-1&&!/[.!?:;,\u2026]["')]?$/.test(s)?s+'.':s).join(' ');}
 export function dialogText(d){return messageParagraphs(d.text).join('\n');}
 export function dialogSummary(d){return spokenParts([d.title?dialogHeading(d):'',...messageParagraphs(d.text)])||'Game message';}
+// Quick Play: the game's own new-game questions, in the order it asks them,
+// each with the answer given (the tribe's: quickPlayTribe). Any other question,
+// or one without that answer, is left for the player.
+export const QUICK_PLAY=Object.freeze([
+    ['OpenCiv2','Start a New Game'],
+    ['Choose Size of World','Small (40x50 squares, short game)'],
+    ['Choose Difficulty Level','Chieftain (easiest)'],
+    ['Choose Number of Rivals','3 Civilizations'],
+    ['Choose How Active Barbarians Are','Villages Only'],
+    ['Choose Game Rules','Standard Rules'],
+    ['Choose Gender','Male'],
+    ['Choose Your Tribe',null],
+    ['Type In Your Name','Accept default values'],
+    ['Choose Your City Style','Classical Forum']
+]);
+export const QUICK_PLAY_LABEL='Quick Play — small world, easiest level';
+// The game saves by itself from the first turn, in a file named from its
+// leader's first two letters, over any there: so Quick Play leads the first of
+// these tribes with no such file (paths: the game's files), null when all have
+export const QUICK_PLAY_TRIBES=Object.freeze([['Romans','Caesar'],['Greeks','Alexander'],['Egyptians','Ramesses'],
+    ['English','Henry VIII'],['French','Louis XIV'],['Zulus','Shaka'],['Japanese','Tokugawa']]);
+export function quickPlayTribe(paths){
+    const saved=new Set([...paths].map(p=>/(?:^|\/)(..)_auto\.sav$/i.exec(p)?.[1].toLowerCase()));
+    return QUICK_PLAY_TRIBES.find(([,leader])=>!saved.has(leader.slice(0,2).toLowerCase()))||null;
+}
+export function quickPlayText(tribe){return 'Setting up a small world at the easiest level, with 3 rivals. '+(tribe?'You will lead the '+tribe[0]+'.':'You will choose your tribe.');}
+// The answer to a question at a step: {index, values} (values: an edit
+// dialog's own suggestions), or null when it is not the one expected
+export function quickPlayAnswer(d,step,tribe=null){
+    const [title,answer]=QUICK_PLAY[step]||[], label=answer??tribe?.[0], plain=t=>String(t||'').replace(/\s+/g,' ').trim();
+    if(!d||!title||!label||plain(d.title)!==title)return null;
+    const named=title==='Type In Your Name', edits=d.edits||[];
+    if(edits.length!==(named?1:0)||named&&edits[0].initial!==tribe?.[1])return null;
+    const found=(d.choices||[]).filter(c=>plain(c.label)===label&&c.checked===undefined);
+    return found.length===1?{index:found[0].index,values:named?[edits[0].initial]:undefined}:null;
+}
 // The part of a long message from a character on that fits, ending between words
 export function messagePart(text,from,fits){
     const ends=[...text.slice(from).matchAll(/\s+|$/g)].map(m=>from+m.index).filter(e=>e>from);
@@ -817,6 +853,19 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         return list;
     }
     // (the name picker: {field, text, group}; the edit dialog's names)
+    // (Quick Play under way: the step to answer next, the dialog last answered,
+    // whether the player asked for the rest; and what to say when it hands over)
+    let quick=null, quickNote='';
+    // Answers the game's next question; hands over to the player at any other
+    function quickPlay(asked,launch){
+        if(launch||settingsPage||helpPage>=0||(!asked&&['unit-input','player-input'].includes(window.civ2SwitchState?.phase))){quick=null;return;}
+        if(!asked||asked.id===quick.id)return;
+        if(quick.step>=QUICK_PLAY.length){quick=null;return;}
+        const answer=quick.stop?null:quickPlayAnswer(asked,quick.step,quick.tribe);
+        if(answer&&window.civ2SwitchDialogSelect?.(asked.id,answer.index,answer.values)){quick.step++;quick.id=asked.id;return;}
+        quickNote=quick.stop?'Quick Play stopped.':!quick.tribe&&QUICK_PLAY[quick.step][1]===null?'Every tribe Quick Play uses has an automatic save. A new game with the same leader replaces it.'
+            :'Quick Play stopped. This question is yours to answer.';quick=null;
+    }
     let picker=null, names=[], shownScreen='', message={from:0,to:0,more:false}, heldAnnouncement='', failureTold=false;
     // (the map target selector: its kind, the menu to go back to, the row chosen)
     let targetKind='goto', targetReturn='orders', targetRow=null;
@@ -845,12 +894,19 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         let announcement=heldAnnouncement;heldAnnouncement='';
         if(turn){const t=turn.turn+':'+turn.human;if(t!==lastTurn){lastTurn=t;announcement=turn.human?'Your turn '+turn.turn:'Other civilizations taking their turns';}}
         if(battles.length&&battles.at(-1).serial>lastBattle){lastBattle=battles.at(-1).serial;announcement=battleLabel(battles.at(-1));}
-        const nativeDialog=window.civ2SwitchDialog, gameWindow=nativeDialog?null:window.civ2SwitchWindow;
+        // (held while the page's own message or the Menu is open)
+        if(quick&&!d&&!globalMenu)quickPlay(window.civ2SwitchDialog,launch);
+        const nativeDialog=quick?null:window.civ2SwitchDialog, gameWindow=quick||nativeDialog?null:window.civ2SwitchWindow;
         let list=[],key='';
         if(d){key='dialog:'+d.id;list=[...d.querySelectorAll('button')].filter(visible).map(e=>({label:e.textContent.trim(),run:()=>e.click(),element:e}));}
+        else if(quick){
+            key='quick-play:'+!!quick.stop;
+            list=[{label:'Repeat details',run:()=>say(quickPlayText(quick?.tribe))},
+                ...(quick.stop?[]:[{label:'Stop — answer the rest myself',run:()=>{if(quick)quick.stop=true;signature='';refresh();}}])];
+        }
         else if(nativeDialog){
             key='native-dialog:'+nativeDialog.id;
-            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=dialogSummary(nativeDialog);picker=null;message={from:0,to:0,more:false};
+            if(lastDialog!==nativeDialog.id){lastDialog=nativeDialog.id;dialogPage=0;announcement=spokenParts([quickNote,dialogSummary(nativeDialog)]);quickNote='';picker=null;message={from:0,to:0,more:false};
                 names=(nativeDialog.edits||[]).map(e=>e.initial);}
             const edits=nativeDialog.edits||[], again=()=>{signature='';refresh();};
             if(picker){
@@ -876,6 +932,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 ...(nativeDialog.note?[{label:"Read advisor's advice",run:()=>say(spokenParts([nativeDialog.note.title,...messageParagraphs(nativeDialog.note.text)]))}]:[]),
                 // (each edit field: its text, changed with the name picker)
                 ...edits.map((e,i)=>({label:'Change '+(e.label.replace(/:$/,'')||'name')+': '+(names[i]||'empty'),run:()=>{picker={field:i,text:'',group:-1,more:false};again();}})),
+                // (the usual questions answered for the player, beside asking them)
+                ...(quickPlayAnswer(nativeDialog,0)?[{label:QUICK_PLAY_LABEL,run:()=>{quick={step:0,id:0,stop:false,tribe:quickPlayTribe(window.civ2Fs?.files.keys()||[])};settingsPage='';helpPage=-1;
+                    say(quickPlayText(quick.tribe));signature='';refresh();}}]:[]),
                 ...nativeDialog.choices.map(c=>({label:dialogChoiceLabel(c,edits,names),run:()=>{
                     if(!window.civ2SwitchDialogSelect?.(nativeDialog.id,c.index,edits.length?names:undefined))say('Choice unavailable');
                 }}))];
@@ -1190,8 +1249,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitFill.style.width=unitCondition(health)+'%';
         }
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
-        heading.textContent=d?'Message':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        heading.textContent=d?'Message':quick&&!globalMenu?'Quick Play':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):quick&&!globalMenu?quickPlayText(quick.tribe):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?'Wait for highlight • Press your switch to choose':'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit

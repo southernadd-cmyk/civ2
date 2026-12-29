@@ -1,6 +1,6 @@
 // Real Chromium keyboard-only switch launch smoke test; no original game files.
 import assert from 'node:assert/strict';
-import {legalTargets, tileOffset, targetDirection} from '../switch.js';
+import {legalTargets, quickPlayTribe, tileOffset, targetDirection} from '../switch.js';
 import {join} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {ROOT,serve,browser,tmpDir} from './cdp.mjs';
@@ -984,6 +984,44 @@ try{
  if(savedResearch)assert.ok(await evaluate('window.civ2SwitchResearch?.some(a=>a.current && a.advance==='+savedResearch.advance+')'),'Saved research not restored');
  await fit();await shot('restored-game');
  console.log('Verified native save/load rollback:',filename,savedTurn,restored);
+ // Quick Play: from a fresh page, stopped part way, then all the way to the
+ // first turn, with the game's own opening message left for the player.
+ const picks=async pattern=>{
+   for(let i=0;i<8;i++){
+     await wait('document.querySelector("#switch-choices button")');
+     if((await labels()).some(l=>pattern.test(l)))return select(pattern);
+     await select(/^Next page/);await sleep(200);
+   }
+   throw Error('Not offered: '+pattern);
+ };
+ for(const stop of [true,false]){
+   await send('Page.navigate',{url:url+'?switch=1&switchtest=1&quick='+stop});
+   await wait('[...document.querySelectorAll("#switch-choices button")].some(b=>/^Enter game/.test(b.textContent))',60000);
+   await select(/^Enter game/);
+   await wait('window.civ2SwitchDialog?.title==="OpenCiv2" && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Quick Play/.test(b.textContent))',180000);
+   if(!stop){await fit();await shot('quick-play-offer');}
+   const autosaves=await evaluate('[...window.civ2Fs.files.keys()].filter(k=>/_auto\\.sav$/i.test(k))');
+   await select(/^Quick Play/);
+   await wait('document.querySelector("#sw-heading")?.textContent==="Quick Play"');
+   if(stop){
+     await picks(/^Stop — answer the rest myself$/);
+     await wait('window.civ2SwitchDialog && window.civ2SwitchDialog.title!=="OpenCiv2" && document.querySelector("#sw-heading")?.textContent===window.civ2SwitchDialog.title',30000);
+     const held=await evaluate('window.civ2SwitchDialog.id');await sleep(1500);
+     assert.equal(await evaluate('window.civ2SwitchDialog?.id'),held,'Quick Play went on after Stop');
+     continue;
+   }
+   await fit();await shot('quick-play');
+   await wait('/^How It All Began/.test(window.civ2SwitchDialog?.title||"") && document.querySelector("#sw-heading")?.textContent!=="Quick Play"',120000);
+   const [tribe,leader]=quickPlayTribe(autosaves);
+   assert.match(await evaluate('window.civ2SwitchDialog.text.join(" ")'),new RegExp(leader+'.*'+tribe));
+   for(let i=0;i<8&&!await evaluate('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');i++){
+     if(await evaluate('window.civ2SwitchDialog?.choices.some(c=>c.label==="Continue")'))await picks(/^Continue$/);
+     await sleep(1200);
+   }
+   await wait('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog',60000);
+   assert.equal(await evaluate('window.civ2SwitchLeader'),leader);
+   console.log('Quick Play reached the first turn:',await evaluate('window.civ2SwitchState'));
+ }
 
 
 

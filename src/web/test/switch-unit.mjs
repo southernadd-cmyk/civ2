@@ -1,7 +1,7 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
+import {QUICK_PLAY, QUICK_PLAY_TRIBES, quickPlayAnswer, quickPlayTribe, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
 
 assert.match(switchGuidance(true),/Press your switch/);
 assert.doesNotMatch(switchGuidance(true),/Next|Select switch|Space|Enter/);
@@ -10,6 +10,32 @@ assert.match(switchGuidance(false),/Select switch/);
 assert.doesNotMatch(switchGuidance(false),/Space|Enter/);
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
+// Quick Play answers only the question it expects, once it has the answer it expects
+{
+  const ask=(title,labels,edits=[])=>({id:1,title,text:[],edits,choices:labels.map((label,i)=>({index:i*10,label}))});
+  const size=ask('Choose Size of World',['Normal (50x80 squares)','Small  (40x50 squares, short game)','Cancel']);
+  assert.deepEqual(quickPlayAnswer(size,1),{index:10,values:undefined});
+  assert.equal(quickPlayAnswer(size,0),null,'Another question');
+  assert.equal(quickPlayAnswer(size,2),null,'A question asked again');
+  assert.equal(quickPlayAnswer(ask('Choose Size of World',['Normal (50x80 squares)','Cancel']),1),null,'Its answer missing');
+  assert.equal(quickPlayAnswer(ask('Choose Gender',['Male','Male']),6),null,'Two answers alike');
+  assert.equal(quickPlayAnswer(ask('Choose Gender',['Male'],[{initial:'x'}]),6),null,'An unexpected field');
+  assert.equal(quickPlayAnswer(ask('Overwrite this file?',['OK','Cancel']),3),null);
+  assert.equal(quickPlayAnswer(null,0),null);
+  assert.equal(quickPlayAnswer(size,QUICK_PLAY.length),null,'Finished');
+  const name=QUICK_PLAY.findIndex(([t])=>t==='Type In Your Name');
+  assert.deepEqual(quickPlayAnswer(ask('Type In Your Name',['Accept default values','Cancel'],[{initial:'Caesar'}]),name,['Romans','Caesar']),{index:0,values:['Caesar']});
+  assert.equal(quickPlayAnswer(ask('Type In Your Name',['Accept default values'],[{initial:'Canute'}]),name,['Romans','Caesar']),null,'Another leader');
+  const tribe=name-1;
+  assert.equal(quickPlayAnswer(ask('Choose Your Tribe',['Romans','Greeks']),tribe,['Greeks','Alexander']).index,10);
+  assert.equal(quickPlayAnswer(ask('Choose Your Tribe',['Romans','Greeks']),tribe,null),null,'No tribe free');
+  // (an automatic save is never written over)
+  assert.equal(quickPlayTribe([])[0],'Romans');
+  assert.equal(quickPlayTribe(['/civ2/Ca_Auto.SAV','/civ2/al_auto.sav','/civ2/Ra_A1.SAV'])[0],'Egyptians');
+  assert.equal(quickPlayTribe(QUICK_PLAY_TRIBES.map(([,l])=>'/civ2/'+l.slice(0,2)+'_Auto.SAV')),null);
+  assert.equal(new Set(QUICK_PLAY_TRIBES.map(([,l])=>l.slice(0,2))).size,QUICK_PLAY_TRIBES.length);
+  assert.ok(!QUICK_PLAY.some(([t,l])=>/overwrite|replace|delete/i.test(t+l)));
+}
 // One pager: fixed choices on every page, Next page room kept, nothing lost
 {
   const own=[...Array(11)].map((_,i)=>({label:'c'+i})), fixed=[{label:'Back',fixed:true},{label:'Menu',fixed:true}];
