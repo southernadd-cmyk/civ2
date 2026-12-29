@@ -436,19 +436,20 @@ export async function installSwitch() {
         }else{
             add('p',standalone?'Settings are saved on this device.':'Settings are inherited from your game hub.');
             const g=add('div','',settingsView,'sw-settings-grid');
-            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',p.scanInterval/1000+' seconds'],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Scan pause (optional second switch)',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
+            for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',secondsLabel(p.scanInterval)],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Scan pause (optional second switch)',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
                 const item=add('div','',g,'sw-setting-card');add('strong',value,item);add('small',label,item);
             }
             add('footer',switchGuidance(p.autoScan));
         }
     }
+    function secondsLabel(ms){return ms/1000+(ms===1000?' second':' seconds');}
     function settingsChoices(){
         const back=()=>{settingsPage='';menu=settingsReturn;signature='';refresh();};
-        if(!standalone)return [{label:'Read inherited settings',run:()=>say((p.autoScan?'Automatic':'Manual')+' scanning, '+p.scanInterval/1000+' seconds, speech '+(p.ttsEnabled?'on':'off')+', voice '+voiceName()+', pitch '+p.pitch)},{label:'Back',run:back}];
+        if(!standalone)return [{label:'Read inherited settings',run:()=>say((p.autoScan?'Automatic':'Manual')+' scanning, '+secondsLabel(p.scanInterval)+', speech '+(p.ttsEnabled?'on':'off')+', voice '+voiceName()+', pitch '+p.pitch)},{label:'Back',run:back}];
         const option=(label,key,values,format=v=>String(v))=>({label:label+': '+format(p[key]),run:()=>{change({[key]:cycleSetting(p[key],values)});signature='';refresh();say(label+': '+format(p[key]));}});
         const toggle=(label,key)=>option(label,key,[false,true],v=>v?'On':'Off');
         const next=page=>({label:page==='main'?'Scan settings':'Speech settings',run:()=>{settingsPage=page==='main'?'scan':'speech';signature='';refresh();}});
-        if(settingsPage==='scan')return [option('Scanning','autoScan',[false,true],v=>v?'Automatic':'Manual'),option('Scan interval','scanInterval',[1000,2000,3000,4000,5000],v=>v/1000+' seconds'),toggle('Scan pause (optional second switch)','spaceBrake'),option('Parking','parking',['off','chosen','auto']),option('Input sensitivity','inputSensitivity',[50,100,200,300],v=>v+' ms'),option('Loops before parking','loopsBeforeParking',[1,2,3]),{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
+        if(settingsPage==='scan')return [option('Scanning','autoScan',[false,true],v=>v?'Automatic':'Manual'),option('Scan interval','scanInterval',[1000,2000,3000,4000,5000],secondsLabel),toggle('Scan pause (optional second switch)','spaceBrake'),option('Parking','parking',['off','chosen','auto']),option('Input sensitivity','inputSensitivity',[50,100,200,300],v=>v+' ms'),option('Loops before parking','loopsBeforeParking',[1,2,3]),{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
         if(settingsPage==='speech')return [toggle('Speech','ttsEnabled'),toggle('Wait for speech','waitForSpeech'),{label:'Voice: '+voiceName(),run:()=>{voice.cycleVoice();p=currentPrefs();signature='';refresh();say('Voice: '+voiceName());}},option('Pitch','pitch',[.5,.75,1,1.25,1.5]),option('Speech rate','rate',[.5,.75,1,1.25,1.5,2]),option('Voice volume','volume',[.25,.5,.75,1]),{label:'Preview voice',run:()=>say('Welcome to Civilization Two Switch Edition')},{label:'Back to settings',run:()=>{settingsPage='main';signature='';refresh();}}];
         return [next('main'),next('speech'),{label:'Restore defaults',run:()=>{change(defaults);signature='';refresh();}},{label:'Back',run:back}];
     }
