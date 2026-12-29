@@ -6,7 +6,7 @@
 @FIRSTMOVE
 @width=400
 @y=5
-@title=Civ Tutorial
+@title=Civ Tutorial: Choose a capital site
 Your first task is to choose
 a good spot and build your
 capital. Good places are beside
@@ -20,9 +20,9 @@ travel, choose "Move or attack".
 @BUILDCITY
 @width=400
 @y=5
-@title=Civ Tutorial
-This square is a fine place
-for a city. To found it here,
+@title=Civ Tutorial: Found your capital here
+Your current square is a good
+site for a city. To found it,
 choose "Unit orders", then
 "Found city".
 

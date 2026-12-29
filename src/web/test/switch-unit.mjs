@@ -1,13 +1,50 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {QUICK_PLAY, QUICK_PLAY_TRIBES, quickPlayAnswer, quickPlayTribe, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
+import {QUICK_PLAY, QUICK_PLAY_LABEL, QUICK_PLAY_TRIBES, quickPlayText, quickPlayAnswer, quickPlayTribe, createSwitchInput, switchKeyRole, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
 
 assert.match(switchGuidance(true),/Press your switch/);
 assert.doesNotMatch(switchGuidance(true),/Next|Select switch|Space|Enter/);
 assert.match(switchGuidance(false),/Next switch/);
 assert.match(switchGuidance(false),/Select switch/);
 assert.doesNotMatch(switchGuidance(false),/Space|Enter/);
+assert.match(switchGuidance(true,true),/Pause switch pauses or resumes/);
+assert.match(switchGuidance(true,true),/Select switch chooses/);
+assert.doesNotMatch(switchGuidance(true,true),/Space|Enter/);
+
+// Real input controller: a failed or unavailable Brake is still a Pause
+// gesture. It cannot select an unrelated action when released. Capture the
+// intended role on keydown so a menu/settings transition cannot change it.
+{
+  let mode={autoScan:true,spaceBrake:true},calls=[],repeat=null;
+  const scanner={
+    brakePress:()=>{calls.push('brake down');return false;},
+    brakeRelease:()=>calls.push('brake up'),
+    setInputHeld:on=>calls.push('held '+on),step:n=>calls.push('step '+n),
+    select:()=>calls.push('select'),cancelInput:()=>calls.push('cancel')
+  };
+  const newInput=embedded=>createSwitchInput({scanner,embedded,settings:()=>mode,scanInterval:()=>2000,
+    setTimer:fn=>{repeat=fn;return 1;},clearTimer:()=>{repeat=null;}});
+  const input=newInput(true);
+  assert.equal(switchKeyRole('Space',mode,true),'pause');
+  input.down('Space');mode.spaceBrake=false;input.up('Space');
+  assert.deepEqual(calls,['brake down','brake up'],'failed brake must not select');
+  calls=[];input.down('Space');mode.autoScan=false;input.up('Space');
+  assert.deepEqual(calls,['brake down','brake up'],'pause role cannot switch to step or select on release');
+  calls=[];input.down('Space');mode.autoScan=true;input.up('Space');
+  assert.deepEqual(calls,['held true','held false','step 1'],'manual Next role remains on release');
+  calls=[];input.down('Enter');input.up('Enter');
+  assert.deepEqual(calls,['held true','held false','select'],'Hub sends Enter for either switch in one-switch mode');
+  calls=[];input.down('Space');input.cancel();input.up('Space');
+  assert.deepEqual(calls,['brake down','cancel'],'cancelled brake cannot select');
+  const single=newInput(false);
+  calls=[];single.down('Space');single.up('Space');
+  assert.deepEqual(calls,['held true','held false','select'],'explicit standalone one-switch support unchanged');
+  mode.autoScan=false;calls=[];single.down('Space');repeat();single.up('Space');
+  assert.deepEqual(calls,['held true','step -1','held false'],'manual held Next moves backwards without select');
+  calls=[];single.down('Space');single.down('Space',true);single.up('Space');
+  assert.deepEqual(calls,['held true','held false','step 1'],'key repeats remain ignored');
+}
 assert.equal(choiceCapacity(439), 3);
 assert.equal(choiceCapacity(440), 5);
 // Quick Play answers only the question it expects, once it has the answer it expects
@@ -31,6 +68,9 @@ assert.equal(choiceCapacity(440), 5);
   assert.equal(quickPlayAnswer(ask('Choose Your Tribe',['Romans','Greeks']),tribe,null),null,'No tribe free');
   // (an automatic save is never written over)
   assert.equal(quickPlayTribe([])[0],'Romans');
+  assert.match(QUICK_PLAY_LABEL,/Quick Play.*start/i);
+  assert.match(quickPlayText(['Greeks','Alexander']),/Automatic civilization choice: Greeks.*first leader without an autosave/);
+  assert.match(quickPlayText(null),/You will choose your tribe/);
   assert.equal(quickPlayTribe(['/civ2/Ca_Auto.SAV','/civ2/al_auto.sav','/civ2/Ra_A1.SAV'])[0],'Egyptians');
   assert.equal(quickPlayTribe(QUICK_PLAY_TRIBES.map(([,l])=>'/civ2/'+l.slice(0,2)+'_Auto.SAV')),null);
   assert.equal(new Set(QUICK_PLAY_TRIBES.map(([,l])=>l.slice(0,2))).size,QUICK_PLAY_TRIBES.length);
@@ -210,6 +250,8 @@ assert.deepEqual(practiceStep('stepper','5').choices.map(c=>c[1]),['done','4']);
   const sections=t=>t.match(/^@[A-Z0-9_]+$/gm);
   const own=read('switch/TUTORIAL.TXT'),phrases=JSON.parse(read('switch/phrases.json'));
   assert.deepEqual(sections(own),sections(read('TUTORIAL.TXT')));
+  assert.match(own,/@FIRSTMOVE[^]*?@title=Civ Tutorial: Choose a capital site/);
+  assert.match(own,/@BUILDCITY[^]*?@title=Civ Tutorial: Found your capital here/);
   const instruction=/\bpress(ing)? '|\bpress [A-Z]\b|\bpress Shift|\bclick|\bmouse\b|arrow\s+keys|\bSPACE bar|\b[A-Z] key\b|'[A-Z]' key|\b(Orders|Kingdom)\s+menu/i;
   assert.doesNotMatch(body(own),instruction);
   const source=readFileSync(new URL('../switch.js',import.meta.url),'utf8');

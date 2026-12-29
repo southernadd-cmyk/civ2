@@ -4,6 +4,11 @@
 #include "../platform/hd.h"
 #include "hd_game.h"
 
+#ifdef __wasm__
+extern "C" __attribute__((import_module("host"),import_name("host_switch_enabled")))
+int host_switch_enabled();
+#endif
+
 /* 00406a80 auto */
 /* Library Function - Multiple Matches With Different Base Names
     _$E26
@@ -1014,6 +1019,13 @@ void MapView::create()
       *(i16 *)&zoom_u = 2;    /* X43: 1:1 (zoom 0) whatever the screen */
     }
     if (map_view_index == 0) {
+#ifdef __wasm__
+      // The Switch panel leaves only part of the browser for the map. Start
+      // a new main map at 150% tile zoom so the small explored starting area
+      // and active unit are legible. Use the engine's own scale and pan,
+      // not a CSS crop. A loaded, valid saved layout keeps its own zoom.
+      if (host_switch_enabled()) *(i16 *)&zoom_u = 4;
+#endif
       mapview_calc_rect();
     }
   }
