@@ -888,7 +888,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             run:()=>{globalMenu=null;sendCommand(s,MENU_COMMAND+i.command);signature='';refresh();}})),
             {label:'Back',fixed:true,run:()=>{globalMenu='menu';signature='';refresh();}}];
         if(globalMenu==='confirm-exit')return [{label:'Cancel',run:()=>{globalMenu='menu';signature='';refresh();}},
-            {label:'Leave switch mode'+(s&&s.phase!=='busy'?' — unsaved progress is lost':''),run:leave}];
+            {label:(parent!==window?'Return to hub':'Leave switch mode')+(s&&s.phase!=='busy'?' — unsaved progress is lost':''),run:leave}];
         const list=[{label:'Music: '+(musicOn()?'On':'Off'),run:()=>{const on=setMusic(!musicOn());say('Music '+(on?'on':'off'));signature='';refresh();}}];
         list.push({label:'Accessibility settings',run:()=>{globalMenu=null;settingsReturn=menu;settingsPage='main';signature='';refresh();}},
             {label:'Tutorial and help',run:()=>{globalMenu=null;openHelp();}});
@@ -897,7 +897,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             // (the game's own options: Game, Graphic and City Report options)
             if(menuOptions(window.civ2SwitchMenu||[]).length)list.push({label:'Game options',run:()=>{globalMenu='game-options';signature='';refresh();}});
         }
-        list.push({label:'Exit switch mode',run:()=>{globalMenu='confirm-exit';signature='';refresh();}},{label:'Back',fixed:true,run:back});
+        list.push({label:parent!==window?'Exit game':'Exit switch mode',run:()=>{globalMenu='confirm-exit';signature='';refresh();}},{label:'Back',fixed:true,run:back});
         return list;
     }
     // (the name picker: {field, text, group}; the edit dialog's names)
