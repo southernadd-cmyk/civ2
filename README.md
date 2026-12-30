@@ -5,6 +5,22 @@ as portable C++ that builds and runs natively on Linux, macOS and Windows, and i
 
 **[▶ Play OpenCiv2 in your browser](https://openciv2.github.io/openciv2/)** or **[⬇ Download for Windows, macOS or Linux](https://github.com/openciv2/openciv2/releases/tag/latest)**.
 
+## Civilization II — Switch Edition (this fork)
+
+**[Play Switch Edition](https://southernadd-cmyk.github.io/civ2/?switch=1)** · [Switch Game Hub](https://southernadd-cmyk.github.io/switch/) · [Hub accessibility guide](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md)
+
+The Switch Edition adds a choice-scanning interface to the OpenCiv2 browser game. It is in development and aims to preserve the original strategic decisions while removing the need to aim a pointer or react quickly. Explore the world, found cities, develop technologies, manage production and taxes, meet other civilizations, and direct your units one turn at a time. The upstream OpenCiv2 project, download links and development notes below describe the standard edition, not the switch-specific interface.
+
+- **Starting out:** choose Quick Play to start a small world on the easiest difficulty with three rivals and an automatic civilization choice when an unused Quick Play leader is available. The interactive tutorial introduces scanning, the map, city orders and empire management.
+- **During a turn:** use the command council for unit orders, movement and terrain inspection; manage cities and research, consult advisors and browse reports from Empire management. The map can follow the active unit and can be browsed or re-centred from the switch interface.
+- **One switch:** wait for the highlight, then press your switch to choose. In automatic scanning, an optional Pause switch can pause or resume scanning without choosing an action.
+- **Two switches (manual scanning):** Next switch moves the highlight; Select switch chooses. Holding Next to move backwards is supported but is not required.
+- **Access settings:** the Hub passes scan mode, timing, input filtering, parking and speech preferences to the embedded game. Standalone Switch Edition also offers these settings and voice controls locally. Important choices have text labels and spoken equivalents when speech is enabled.
+- **Saves:** when launched through a valid Hub player profile, browser game files and switch settings use that profile's save namespace. Standalone saves remain separate. Save your game using Empire management → Save or load before choosing Return to hub; unsaved progress may be lost. Storage is local to your browser, not cloud-synced.
+- **Verification:** the switch interface has automated browser and rules checks. These are not a certification of WCAG compliance or a substitute for release-specific physical-switch and audio tests. The Hub maintainer reported physical one- and two-switch testing of the then-listed versions on 23 December 2026; see the [dated evidence](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md#evidence-available). This does not establish physical-device acceptance of later builds.
+
+The standard browser edition and original-file options described below remain distinct from the Switch Edition.
+
 <p>
 <img src="docs/screenshots/hd-map.png" width="400" alt="The map with the HD graphics (the Rise of Rome scenario)">
 <img src="docs/screenshots/hd-city.png" width="400" alt="A city with the HD graphics">
