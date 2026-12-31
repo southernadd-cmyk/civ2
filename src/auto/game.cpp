@@ -12,7 +12,7 @@ extern "C" __attribute__((import_module("host"), import_name("host_switch_tile")
 void host_switch_tile(int x, int y, int terrain, int river);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_city")))
 void host_switch_city(int slot, int id, const char *name, int x, int y, int size,
-                      int food, int shields, int trade, int science, int tax, int building);
+                      int food, int shields, int trade, int science, int tax, int building, int disorder);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_found")))
 void host_switch_found(int available);
 extern "C" __attribute__((import_module("host"), import_name("host_switch_result")))
@@ -89,7 +89,7 @@ static void switch_research_options() {
 extern "C" __attribute__((import_module("host"),import_name("host_switch_empire")))
 void host_switch_empire(const char *name,const char *government,int year,int gold,
  int city_count,int population,int units_count,int military,int attack,int defense,
- int tax,int science,int trade,int tax_rate,int science_rate,int advances_count);
+ int tax,int science,int trade,int tax_rate,int science_rate,int advances_count,int damaged_units);
 // The player's leader (the name given at the start, or typed in the panel)
 extern "C" __attribute__((import_module("host"),import_name("host_switch_leader")))
 void host_switch_leader(const char *name);
@@ -97,7 +97,7 @@ static void switch_empire() {
   int owner=*(i8 *)&human_civ;
   if(owner<1 || owner>7 || game.multiplayer!=0) return;
   const Civ &c=civs[owner];
-  int city_count=0, tax=0, science=0, trade=0, units_count=0,military=0,attack=0,defense=0;
+  int city_count=0, tax=0, science=0, trade=0, units_count=0,military=0,attack=0,defense=0,damaged_units=0;
   for(int i=0;i<game.num_cities && i<255;++i) {
     if(!cities[i].id || cities[i].owner!=owner) continue;
     ++city_count; tax+=cities[i].tax; science+=cities[i].science; trade+=cities[i].trade;
@@ -105,6 +105,7 @@ static void switch_empire() {
   for(int i=0;i<game.num_units && i<2048;++i) {
     if(!units[i].id || units[i].owner!=owner || units[i].type>=UNIT_TYPE_COUNT) continue;
     ++units_count;
+    if(units[i].damage>0) ++damaged_units;
     const UnitType &t=unit_types[units[i].type];
     if(t.role<ROLE_SETTLE) ++military;
     attack+=t.attack; defense+=t.defense;
@@ -114,7 +115,7 @@ static void switch_empire() {
   host_switch_leader(civ_leader_name(owner));
   host_switch_empire(civ_name_plural(owner),gov,game.year,c.gold,city_count,
     city_count?civ_total_population(owner):0,units_count,military,attack,defense,
-    tax,science,trade,c.tax_rate*10,c.science_rate*10,c.num_advances);
+    tax,science,trade,c.tax_rate*10,c.science_rate*10,c.num_advances,damaged_units);
 }
 static void switch_cities() {
   int owner=*(i8 *)&human_civ;
@@ -127,7 +128,7 @@ static void switch_cities() {
     if (!c.id || c.owner!=owner) continue;
     city_save_build_state(i);
     host_switch_city(i,c.id,c.name,c.x,c.y,c.size,c.food_box,c.shield_box,
-                     c.trade,c.science,c.tax,c.building);
+                     c.trade,c.science,c.tax,c.building,(c.flags&CITYF_DISORDER)!=0);
     char name[1024];
     for(int item=1-IMP_COUNT;item<UNIT_TYPE_COUNT;++item) {
       if(item!=c.building && !switch_buildable(i,item)) continue;

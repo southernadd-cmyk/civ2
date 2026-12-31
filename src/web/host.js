@@ -792,8 +792,8 @@ export async function runGame(opts) {
             }
         },
         host_switch_window_poll: () => { const p = switchWindowPending; switchWindowPending = -1; return p; },
-        host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount)=>{
-            if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount});
+        host_switch_empire: (name,government,year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount,damagedUnits)=>{
+            if(switchEnabled)switchEmpire=Object.freeze({name:cstr(name),government:cstr(government),year,gold,cityCount,population,unitsCount,military,attack,defense,tax,science,trade,taxRate,scienceRate,advancesCount,damagedUnits:Number.isInteger(damagedUnits)?damagedUnits:null});
         },
         host_switch_city_window: (slot, happy, unhappy, angry, specialists, foodSurplus, shields, waste, support, sold, disorder) => {
             if (!switchEnabled) return;
@@ -840,8 +840,8 @@ export async function runGame(opts) {
             switchMenuBuild = null;
         },
         host_switch_found: available => { if (switchEnabled) switchFound = !!available; },
-        host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building) => {
-            if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building}));
+        host_switch_city: (slot,id,name,x,y,size,food,shields,trade,science,tax,building,disorder) => {
+            if (switchEnabled) switchCities.push(Object.freeze({slot,id,name:cstr(name),x,y,size,food,shields,trade,science,tax,building,disorder:Number.isInteger(disorder)?!!disorder:null}));
         },
         host_switch_command: (phase,turn,slot,id,x,y) => {
             const request = switchPending;

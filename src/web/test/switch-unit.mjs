@@ -1,8 +1,32 @@
 // Small deterministic tests for switch preferences and scanner transitions.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {turnBriefing,turnBriefingSummary} from '../switch.js';
 import {QUICK_PLAY, QUICK_PLAY_LABEL, QUICK_PLAY_TRIBES, quickPlayText, quickPlayAnswer, quickPlayTribe, createSwitchInput, switchKeyRole, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
 
+// Briefing triage consumes already published, player-owned facts only.
+{
+  const cities=[{id:11,slot:1,name:'Rome',disorder:true,size:3,food:0},
+    {id:12,slot:2,name:'Veii',disorder:false,size:2,food:0},
+    {id:13,slot:3,name:'Antium',disorder:false,size:1,food:0}];
+  const empire={name:'Romans',year:-3600,cityCount:3,gold:0,damagedUnits:2};
+  const active={name:'Warrior',hp:6,maxHp:10,moves:3};
+  const before=JSON.stringify([cities,empire,active]);
+  const rows=turnBriefing(cities,empire,active,[{current:false}]);
+  assert.deepEqual(rows.map(r=>r.kind),['city','unit','military','empire','city','research']);
+  assert.equal(rows[0].id,11);assert.equal(rows[0].slot,1);
+  assert.match(rows[0].label,/civil disorder/);
+  assert.match(rows[1].label,/60%/);
+  assert.match(rows[2].label,/2 damaged units/);
+  assert.match(rows[4].label,/Veii — no food stored/);
+  assert.ok(!rows.some(r=>r.label.includes('Antium')));
+  assert.doesNotMatch(rows.map(r=>r.label).join(' '),/starv|famine/);
+  assert.equal(JSON.stringify([cities,empire,active]),before);
+  // An older cached engine may not yet report disorder or damaged units.
+  assert.deepEqual(turnBriefing([{id:1,slot:0,name:'New',size:1,food:0}],{gold:2},null).map(x=>x.kind),['cities']);
+  assert.match(turnBriefingSummary(empire,2),/Turn 2.*Romans, 3600 BC.*3 cities.*0 gold/);
+  assert.match(turnBriefingSummary({...empire,cityCount:1},2),/1 city/);
+}
 assert.match(switchGuidance(true),/Press your switch/);
 assert.doesNotMatch(switchGuidance(true),/Next|Select switch|Space|Enter/);
 assert.match(switchGuidance(false),/Next switch/);

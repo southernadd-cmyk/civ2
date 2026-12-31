@@ -621,6 +621,29 @@ try{
  const build=builds.find(p=>p.city===city.slot&&p.item!==city.building);
  assert.ok(build,'No alternative city production');
  await openChoice(/^Empire management$/);
+ // Turn briefing uses only the new player-owned mirror facts. Reading it
+ // does not consume a unit movement, turn, gold or stored city resources.
+ const beforeBrief=await evaluate('JSON.stringify({turn:window.civ2SwitchState.turn,unit:window.civ2SwitchState.unit,cities:window.civ2SwitchCities,empire:window.civ2SwitchEmpire})');
+ assert.equal(typeof city.disorder,'boolean','engine publishes owned city disorder');
+ assert.ok(Number.isInteger(await evaluate('window.civ2SwitchEmpire.damagedUnits')),'engine publishes damaged owned units');
+ await openChoice(/^Turn briefing$/);
+ await wait('document.querySelector("#switch-heading")?.textContent === "Turn briefing" || document.querySelector("#switch-choices")?.textContent.includes("Read turn summary")');
+ await fit();await shot('turn-briefing');
+ await openChoice(/^Read turn summary$/);
+ await openChoice(/^Back to management$/);
+ assert.equal(await evaluate('JSON.stringify({turn:window.civ2SwitchState.turn,unit:window.civ2SwitchState.unit,cities:window.civ2SwitchCities,empire:window.civ2SwitchEmpire})'),beforeBrief,'reading the briefing changed game state');
+ // A briefing entry opens the existing city council and returns to the briefing.
+ await openChoice(/^Turn briefing$/);
+ const cityAttention=city.disorder?city.name+' — civil disorder':city.size>1&&city.food===0?city.name+' — no food stored':null;
+ if(cityAttention)await openChoice({test:l=>l===cityAttention});
+ else {
+   await openChoice(/^Review your cities$/);
+   await openChoice({test:l=>l.startsWith(city.name+', population ')});
+ }
+ await wait('window.civ2SwitchCityWindow?.slot==='+city.slot+' && document.documentElement.classList.contains("sw-city-active")');
+ await openChoice(/^Back to briefing$/);
+ await wait('window.civ2SwitchCityWindow?.slot!=='+city.slot+' && document.querySelector("#switch-choices")?.textContent.includes("Read turn summary")');
+ await openChoice(/^Back to management$/);
  await openChoice(/^Your cities$/);
  await openChoice({test:l=>l.startsWith(city.name+', population ')});
  await wait('document.documentElement.classList.contains("sw-city-active")');
