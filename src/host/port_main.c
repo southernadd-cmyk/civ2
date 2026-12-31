@@ -169,9 +169,9 @@ void HOST(switch_map)(Host *h,u32 width,u32 height,u32 flat)
 void HOST(switch_tile)(Host *h, u32 x, u32 y, u32 terrain, u32 river)
 { (void)h; (void)x; (void)y; (void)terrain; (void)river; }
 void HOST(switch_city)(Host *h, u32 slot, u32 id, u32 name, u32 x, u32 y, u32 size,
-                       u32 food, u32 shields, u32 trade, u32 science, u32 tax, u32 building)
+                       u32 food, u32 shields, u32 trade, u32 science, u32 tax, u32 building, u32 disorder)
 { (void)h; (void)slot; (void)id; (void)name; (void)x; (void)y; (void)size;
-  (void)food; (void)shields; (void)trade; (void)science; (void)tax; (void)building; }
+  (void)food; (void)shields; (void)trade; (void)science; (void)tax; (void)building; (void)disorder; }
 void HOST(switch_result)(Host *h,u32 cmd,u32 done,u32 reason)
 { (void)h;(void)cmd;(void)done;(void)reason; }
 void HOST(switch_view)(Host *h,u32 x,u32 y,u32 w,u32 hgt)
@@ -222,10 +222,10 @@ u32 HOST(switch_window_poll)(Host *h) { (void)h; return (u32)-1; }
 void HOST(switch_note_line)(Host *h,u32 text) { (void)h;(void)text; }
 void HOST(switch_empire)(Host *h,u32 name,u32 government,u32 year,u32 gold,
  u32 city_count,u32 population,u32 units_count,u32 military,u32 attack,u32 defense,
- u32 tax,u32 science,u32 trade,u32 tax_rate,u32 science_rate,u32 advances_count)
+ u32 tax,u32 science,u32 trade,u32 tax_rate,u32 science_rate,u32 advances_count,u32 damaged_units)
 { (void)h;(void)name;(void)government;(void)year;(void)gold;(void)city_count;
  (void)population;(void)units_count;(void)military;(void)attack;(void)defense;
- (void)tax;(void)science;(void)trade;(void)tax_rate;(void)science_rate;(void)advances_count; }
+ (void)tax;(void)science;(void)trade;(void)tax_rate;(void)science_rate;(void)advances_count;(void)damaged_units; }
 void HOST(switch_found)(Host *h, u32 available)
 { (void)h; (void)available; }
 u32 HOST(switch_command)(Host *h, u32 phase, u32 turn, u32 slot, u32 id, u32 x, u32 y)

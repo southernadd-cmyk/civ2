@@ -441,6 +441,30 @@ export function empireReports(e){return [
     'Tax rate '+e.taxRate+' percent, science '+e.scienceRate+' percent, luxury '+(100-e.taxRate-e.scienceRate)+' percent',
     'Units '+e.unitsCount+', military units '+e.military+', base attack '+e.attack+', base defence '+e.defense
 ];}
+// Known, current player-owned state only. Empty food storage is a fact,
+// not a forecast of starvation. No actions are issued by building this list.
+export function turnBriefing(cities,empire,health,research=[]){
+    const rows=[];
+    for(const city of cities.filter(c=>c.disorder===true))
+        rows.push({kind:'city',id:city.id,slot:city.slot,label:city.name+' — civil disorder'});
+    if(health&&health.maxHp>0&&health.hp<health.maxHp)
+        rows.push({kind:'unit',label:'Active '+health.name+' — health '+unitCondition(health)+'%'});
+    if(empire&&Number.isInteger(empire.damagedUnits)&&empire.damagedUnits>0)
+        rows.push({kind:'military',label:'Military advisor — '+plural(empire.damagedUnits,'damaged unit')});
+    if(empire&&empire.gold<=0)rows.push({kind:'empire',label:'Treasury empty — review economy'});
+    for(const city of cities.filter(c=>c.disorder!==true&&c.size>1&&c.food===0))
+        rows.push({kind:'city',id:city.id,slot:city.slot,label:city.name+' — no food stored'});
+    if(research.length&&!research.some(r=>r.current))rows.push({kind:'research',label:'Review current research'});
+    if(health&&health.maxHp>0&&health.hp>=health.maxHp)
+        rows.push({kind:'unit',label:'Active '+health.name+' — movement '+health.moves});
+    if(cities.length&&!rows.some(r=>r.kind==='city'))rows.push({kind:'cities',label:'Review your cities'});
+    return rows;
+}
+export function turnBriefingSummary(empire,turn){
+    if(!empire)return 'Current turn. Review known priorities; no orders are given.';
+    return 'Turn '+turn+' · '+empire.name+', '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+
+        ' · '+empire.cityCount+(empire.cityCount===1?' city':' cities')+' · '+empire.gold+' gold. Review only.';
+}
 export async function installSwitch() {
     if(new URLSearchParams(location.search).get('switch')!=='1')return;
     document.documentElement.classList.add('switch-edition');
@@ -1138,10 +1162,29 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 list=[];
                 if(cities.length)list.push({label:'Your cities',run:()=>{cityReturn='management';menu='cities';cityPage=0;signature='';refresh();}});
                     if(research.length)list.push({label:'Research',run:()=>{menu='research';economyPage=0;signature='';refresh();}});
-                    if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}});
+                    if(empire)list.push({label:'Empire advisors',run:()=>{menu='empire';signature='';refresh();}},
+                        {label:'Turn briefing',run:()=>{menu='briefing';signature='';refresh();}});
                     for(const [id,name] of REPORT_MENUS)if(menuReports(window.civ2SwitchMenu||[],id).length)
                         list.push({label:name,run:()=>{reportMenu=id;menu='reports';signature='';refresh();}});
                     list.push({label:'Save or load',run:()=>{menu='save-load';signature='';refresh();}},{label:'Accessibility settings',run:()=>{settingsReturn='management';settingsPage='main';signature='';refresh();}},{label:'Tutorial and help',run:openHelp},{label:'Back to command council',run:()=>{menu='orders';signature='';refresh();}});
+            }
+            if((s?.phase==='unit-input'||s?.phase==='player-input')&&menu==='briefing'){
+                const summary=turnBriefingSummary(empire,s.turn);
+                const rows=turnBriefing(cities,empire,s.phase==='unit-input'?health:null,research);
+                const go=m=>{menu=m;signature='';refresh();};
+                list=[{label:'Read turn summary',run:()=>say(summary)},...rows.map(row=>({label:row.label,run:()=>{
+                    if(row.kind==='city'){
+                        const c=cities.find(c=>c.id===row.id&&c.slot===row.slot);
+                        if(c){cityReturn='briefing';selectedCity=c.id;menu='city-detail';sendCommand(s,CITY_COMMAND+c.slot,c.id);signature='';refresh();}
+                    }else if(row.kind==='cities'){cityReturn='briefing';cityPage=0;go('cities');}
+                    else if(row.kind==='unit')go('unit-actions');
+                    else if(row.kind==='empire')go('empire');
+                    else if(row.kind==='research'){economyPage=0;go('research');}
+                    else if(row.kind==='military'){
+                        const report=menuReports(window.civ2SwitchMenu||[],5).find(i=>/military/i.test(i.label));
+                        if(report)sendCommand(s,MENU_COMMAND+report.command);else{reportMenu=5;go('reports');}
+                    }
+                }})),{label:'Back to management',fixed:true,run:()=>go('management')}];
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&(menu==='cities'||CITY_MENUS.slice(0,5).includes(menu))){
                 const city=cities.find(c=>c.id===selectedCity);
@@ -1166,7 +1209,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                         list.push({label:'Next city: '+cities[(i+1)%cities.length].name,run:to(cities[(i+1)%cities.length])},
                             {label:'Previous city: '+cities[(i-1+cities.length)%cities.length].name,run:to(cities[(i-1+cities.length)%cities.length])});
                     }
-                    list.push({label:'Back to cities',fixed:true,run:()=>{if(open)sendCommand(s,CITY_COMMAND+10000);menu='cities';signature='';refresh();}});
+                    list.push({label:cityReturn==='briefing'?'Back to briefing':'Back to cities',fixed:true,run:()=>{if(open)sendCommand(s,CITY_COMMAND+10000);menu=cityReturn==='briefing'?'briefing':'cities';signature='';refresh();}});
                 }else if(CITY_MENUS.slice(1,5).includes(menu)&&city&&window.civ2SwitchCityWindow?.slot===city.slot){
                     const w=window.civ2SwitchCityWindow, map=window.civ2SwitchMap||{};
                     const act=cmd=>()=>sendCommand(s,CITY_COMMAND+cmd,city.id);
@@ -1197,7 +1240,7 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
                 }else{
                     menu='cities';
                     list=cities.map(c=>({label:c.name+', population '+c.size,run:()=>{selectedCity=c.id;menu='city-detail';sendCommand(s,CITY_COMMAND+c.slot,c.id);signature='';refresh();}}));
-                    list.push({label:'Back to orders',fixed:true,run:()=>{menu=cityReturn;signature='';refresh();}});
+                    list.push({label:cityReturn==='briefing'?'Back to briefing':'Back to orders',fixed:true,run:()=>{menu=cityReturn;signature='';refresh();}});
                 }
             }
             if((s?.phase==='unit-input'||s?.phase==='player-input')&&['save-load','confirm-load'].includes(menu)){
@@ -1297,9 +1340,9 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
             unitMoves.textContent='Movement '+health.moves;
             unitFill.style.width=unitCondition(health)+'%';
         }
-        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
+        const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',briefing:'Turn briefing',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':quick&&!globalMenu?'Quick Play':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
-        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):quick&&!globalMenu?quickPlayText(quick.tribe):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):quick&&!globalMenu?quickPlayText(quick.tribe):nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):menu==='briefing'&&state?turnBriefingSummary(empire,state.turn):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
         footer.textContent=(p.autoScan?(p.spaceBrake?'Pause switch: pause/resume • Select switch: choose':'Wait for highlight • Press your switch to choose'):'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit
