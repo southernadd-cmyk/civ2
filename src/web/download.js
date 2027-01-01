@@ -52,3 +52,76 @@ export const none = (e) => {
         return [];
     throw e;
 };
+
+// Adjacent wanted artwork is already byte-for-byte in hd/art.bin, in the
+// order of hd/index.json. Group only contiguous entries (never fetch an
+// unwanted picture) and limit multi-file requests to 1 MiB.
+export function artRanges(index, wanted, limit = 1 << 20) {
+    const groups = [];
+    let at = 0;
+    for (const [path, size] of index) {
+        const first = at;
+        at += size;
+        if (!wanted.has(path))
+            continue;
+        const last = groups[groups.length - 1];
+        if (last && last.end === first && at - last.start <= limit) {
+            last.end = at;
+            last.files.push({path, start: first, size});
+        } else {
+            groups.push({start: first, end: at, files: [{path, start: first, size}]});
+        }
+    }
+    return {groups, total: at};
+}
+
+// The generated sidecar binds its exact range hashes to the art index.
+// A cached sidecar from another deployment cannot be used with this index.
+const sha256 = async (bytes) => {
+    if (!globalThis.crypto?.subtle)
+        return null;
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+const isHash = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+export async function readRangeManifest(index) {
+    try {
+        const r = await fetch('hd/start-ranges.json');
+        if (!r.ok)
+            return null;
+        const manifest = await readJson(r);
+        if (!isHash(manifest.index) || manifest.index !== await sha256(new TextEncoder().encode(JSON.stringify(index))) ||
+            !Array.isArray(manifest.ranges))
+            return null;
+        const hashes = new Map();
+        for (const [start, end, hash] of manifest.ranges) {
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start ||
+                !isHash(hash) || hashes.has(start + ':' + end))
+                return null;
+            hashes.set(start + ':' + end, hash);
+        }
+        return hashes;
+    } catch {
+        return null;
+    }
+}
+
+// Optional optimization only. Servers that do not support Range, return a
+// different representation or fail to send the entire range fall back to
+// the existing individual-file download (including its retry handling).
+export async function readArtRange(start, end, total, hash) {
+    if (!isHash(hash))
+        return null;
+    const spec = `bytes=${start}-${end - 1}`;
+    try {
+        const r = await fetch('hd/art.bin', {headers: {Range: spec}, priority: 'high'});
+        if (r.status !== 206 || r.headers.get('Content-Range') !== `bytes ${start}-${end - 1}/${total}`) {
+            await r.body?.cancel();
+            return null;
+        }
+        const bytes = await readBytes(r);
+        return bytes.length === end - start && hash === await sha256(bytes) ? bytes : null;
+    } catch {
+        return null;
+    }
+}

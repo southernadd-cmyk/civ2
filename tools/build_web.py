@@ -89,6 +89,7 @@ Binaryen comes from tools/fetch-toolchain.sh web (or $BINARYEN: its folder).
 """
 import glob
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -329,6 +330,36 @@ def write_maps():
 TITLE = 'resource_tiles.dll_gifs_90.webp'
 
 
+def start_range_manifest(index, wanted, art_file, limit=1 << 20):
+    """Hash contiguous, wanted startup entries in the already audited art pack.
+
+    Single-file groups stay on their individual URLs. The browser computes
+    the same index fingerprint and verifies each returned range, so CDN
+    responses from a different deployment cannot mix with this index.
+    """
+    groups, at = [], 0
+    for path, size in index:
+        first = at
+        at += size
+        if path not in wanted and not path.lower().endswith('.txt'):
+            continue
+        if groups and groups[-1][1] == first and at - groups[-1][0] <= limit:
+            groups[-1][1] = at
+            groups[-1][2] += 1
+        else:
+            groups.append([first, at, 1])
+    ranges = []
+    for start, end, count in groups:
+        if count > 1:
+            art_file.seek(start)
+            data = art_file.read(end - start)
+            if len(data) != end - start:
+                raise ValueError('truncated startup art range')
+            ranges.append([start, end, hashlib.sha256(data).hexdigest()])
+    canonical = json.dumps(index, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+    return {'index': hashlib.sha256(canonical).hexdigest(), 'ranges': ranges}
+
+
 def write_art():
     """hd/art.bin and hd/index.json: the HD art (data/native/hd),
     OpenCiv2's own heralds and historical leaders' portraits
@@ -366,6 +397,12 @@ def write_art():
                         g.write(data)
     with open(os.path.join(out, 'index.json'), 'w') as f:
         json.dump(index, f)
+    with open(os.path.join(SRC, 'art-start.json'), encoding='utf-8') as f:
+        wanted = set(json.load(f))
+    with open(os.path.join(out, 'art.bin'), 'rb') as f:
+        ranges = start_range_manifest(index, wanted, f)
+    with open(os.path.join(out, 'start-ranges.json'), 'w') as f:
+        json.dump(ranges, f)
     if art and os.path.exists(os.path.join(native, 'hd', TITLE)):
         # (the start screen's backdrop, before the art is fetched: the main
         # window's, tiles.dll 90's picture, as it is in art.bin)
