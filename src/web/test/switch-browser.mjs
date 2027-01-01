@@ -1,6 +1,6 @@
 // Real Chromium keyboard-only switch launch smoke test; no original game files.
 import assert from 'node:assert/strict';
-import {legalTargets, quickPlayTribe, tileOffset, targetDirection} from '../switch.js';
+import {legalTargets, quickPlayTribe, tileOffset, targetDirection, tileLabel} from '../switch.js';
 import {join} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {ROOT,serve,browser,tmpDir} from './cdp.mjs';
@@ -486,7 +486,17 @@ try{
  const previousMove=await evaluate('window.civ2SwitchMoved?.serial||0');
  assert.equal(start.phase,'unit-input');
  await select(/^Inspect nearby terrain$/);
- await wait('document.querySelector("#switch-choices")?.textContent.includes("Tile ")');
+ await wait('document.querySelector("#switch-choices button")?.textContent.startsWith("Current tile ")');
+ const currentTerrain=await evaluate('window.civ2SwitchTiles.find(t=>t.x==='+start.unit.x+' && t.y==='+start.unit.y+')');
+ assert.ok(currentTerrain,'Current square is not in the terrain inspector');
+ const currentLabel=tileLabel(currentTerrain).replace(/^Tile /,'Current tile ');
+ assert.equal((await labels())[0],currentLabel);
+ assert.equal(await evaluate('document.querySelector("#switch-choices .switch-focus")?.textContent||""'),'','Terrain inspector skipped the neutral stop');
+ await press('Space');
+ await wait('document.querySelector("#switch-choices .switch-focus")?.textContent==='+JSON.stringify(currentLabel));
+ const split=await evaluate('({text:document.querySelector("#switch-status").textContent,visualHidden:document.querySelector("#switch-status").lastElementChild?.getAttribute("aria-hidden")})');
+ assert.ok(split.text.startsWith(currentLabel+' Choice 1 of '),'Status label/position run together: '+split.text);
+ assert.equal(split.visualHidden,'true');
  await fit();await shot('inspect-terrain');
  await chooseAcrossPages(/^Back to orders$/);
  await select(/^Move or attack$/);
@@ -1083,6 +1093,11 @@ try{
    await wait('window.civ2SwitchDialog?.title==="OpenCiv2" && [...document.querySelectorAll("#switch-choices button")].some(b=>/^Quick Play/.test(b.textContent))',180000);
    if(!stop){await fit();await shot('quick-play-offer');}
    const autosaves=await evaluate('[...window.civ2Fs.files.keys()].filter(k=>/_auto\\.sav$/i.test(k))');
+   // Observe actual stage changes without imposing a fake delay on the game.
+   await evaluate(`(()=>{window.__quickDetailsSeen=[];let prev='';const detail=document.querySelector('#sw-detail');
+     window.__quickDetailsObserver=new MutationObserver(()=>{const now=detail.textContent;
+       if(document.querySelector('#sw-heading').textContent==='Quick Play'&&now!==prev){prev=now;window.__quickDetailsSeen.push(now);}});
+     window.__quickDetailsObserver.observe(detail,{childList:true,subtree:true,characterData:true});})()`);
    await select(/^Quick Play — start/);
    await wait('document.querySelector("#sw-heading")?.textContent==="Quick Play"');
    assert.match(await evaluate('document.querySelector("#sw-detail")?.textContent||""'),/Starting a small world.*Automatic civilization choice:|Starting a small world.*You will choose your tribe/);
@@ -1095,6 +1110,10 @@ try{
    }
    await fit();await shot('quick-play');
    await wait('/^How It All Began/.test(window.civ2SwitchDialog?.title||"") && document.querySelector("#sw-heading")?.textContent!=="Quick Play"',120000);
+   const progress=await evaluate('window.__quickDetailsSeen');
+   assert.ok(progress.some(t=>/\d+ of 10 setup choices set/.test(t)),'No real setup progress shown: '+JSON.stringify(progress));
+   assert.ok(progress.some(t=>t.includes('Generating world…')),'No generation status shown: '+JSON.stringify(progress));
+   await evaluate('window.__quickDetailsObserver.disconnect()');
    const [tribe,leader]=quickPlayTribe(autosaves);
    assert.match(await evaluate('window.civ2SwitchDialog.text.join(" ")'),new RegExp(leader+'.*'+tribe));
    for(let i=0;i<8&&!await evaluate('window.civ2SwitchState?.phase==="unit-input" && !window.civ2SwitchDialog');i++){

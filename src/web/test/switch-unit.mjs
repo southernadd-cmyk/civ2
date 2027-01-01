@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {turnBriefing,turnBriefingSummary} from '../switch.js';
-import {QUICK_PLAY, QUICK_PLAY_LABEL, QUICK_PLAY_TRIBES, quickPlayText, quickPlayAnswer, quickPlayTribe, createSwitchInput, switchKeyRole, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
+import {QUICK_PLAY, QUICK_PLAY_LABEL, QUICK_PLAY_TRIBES, quickPlayText, quickPlayProgress, inspectTileItems, quickPlayAnswer, quickPlayTribe, createSwitchInput, switchKeyRole, achievementsEarned, fitLabel, DIGIT_GROUPS, numberField, sceneText, unitCommands, splitSettings, SHARED_MODULES, choiceCapacity, defaults, preferences, cycleSetting, mapBrowseDestinations, pageChoices, compassTiles, resultLabel, compassGroups, menuOrders, menuViews, menuItemLabel, menuEnabled, MENU_END_TURN, typeLetter, letterGroupLabel, dialogChoiceLabel, LETTER_GROUPS, menuOptions, pickerCapacity, dialogHeading, tileOffset, targetDirection, targetLabel, legalTargets, targetRows, specialistLabel, cityPeople, cityTileLabel, cityUnitLabel, CITY_MENUS, reportLines, rateChoices, ratesSummary, menuReports, throneMessage, THRONE_STAGES, pediaLabel, tutorialLessons, practiceStep, switchText, switchGuidance} from '../switch.js';
 
 // Briefing triage consumes already published, player-owned facts only.
 {
@@ -95,10 +95,24 @@ assert.equal(choiceCapacity(440), 5);
   assert.match(QUICK_PLAY_LABEL,/Quick Play.*start/i);
   assert.match(quickPlayText(['Greeks','Alexander']),/Automatic civilization choice: Greeks.*first leader without an autosave/);
   assert.match(quickPlayText(null),/You will choose your tribe/);
+  for(let step=0;step<QUICK_PLAY.length;step++)assert.match(quickPlayProgress(step),new RegExp('^'+step+' of '+QUICK_PLAY.length+' setup choices set\\. '));
+  assert.match(quickPlayProgress(3),/Choosing rivals/);
+  assert.equal(quickPlayProgress(QUICK_PLAY.length),'Generating world…');
+  assert.equal(quickPlayProgress(QUICK_PLAY.length,true),'Generating world…');
+  assert.match(quickPlayProgress(3,true),/remaining setup back to you/);
   assert.equal(quickPlayTribe(['/civ2/Ca_Auto.SAV','/civ2/al_auto.sav','/civ2/Ra_A1.SAV'])[0],'Egyptians');
   assert.equal(quickPlayTribe(QUICK_PLAY_TRIBES.map(([,l])=>'/civ2/'+l.slice(0,2)+'_Auto.SAV')),null);
   assert.equal(new Set(QUICK_PLAY_TRIBES.map(([,l])=>l.slice(0,2))).size,QUICK_PLAY_TRIBES.length);
   assert.ok(!QUICK_PLAY.some(([t,l])=>/overwrite|replace|delete/i.test(t+l)));
+}
+// Terrain inspection keeps every original choice, but starts with the active square.
+{
+  const tiles=[{x:8,y:8,terrain:0,river:false},{x:10,y:10,terrain:1,river:true},{x:12,y:12,terrain:2,river:false}];
+  const original=JSON.stringify(tiles), items=inspectTileItems(tiles,{x:10,y:10});
+  assert.equal(items[0].label,'Current tile 10, 10: Plains, river');
+  assert.deepEqual(items.map(c=>c.tile),[tiles[1],tiles[0],tiles[2]]);
+  assert.equal(JSON.stringify(tiles),original);
+  assert.deepEqual(inspectTileItems(tiles,{x:99,y:99}).map(c=>c.tile),tiles);
 }
 // One pager: fixed choices on every page, Next page room kept, nothing lost
 {
