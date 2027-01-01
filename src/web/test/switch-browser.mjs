@@ -471,7 +471,10 @@ try{
    }
    await chooseAcrossPages(tileLabel);
    const command=2000000+target.y*4096+target.x;
-   await wait('window.civ2SwitchResult?.command==='+command,30000);
+   // Go To can reveal a village or another informational notice before the
+   // engine publishes its command result. Acknowledge actual game notices
+   // via the scanner, then still require the exact command and success.
+   await settleGameplay('window.civ2SwitchResult?.command==='+command,30000);
    assert.equal(await evaluate('window.civ2SwitchResult.done'),true,'Go to a tile was refused');
    // (still active there, or the game moved on with the settler on that tile)
    await settleGameplay('('+unitReady+') && ((window.civ2SwitchState.unit.id==='+s0.unit.id+' && window.civ2SwitchState.unit.x==='+target.x+' && window.civ2SwitchState.unit.y==='+target.y+')'+
