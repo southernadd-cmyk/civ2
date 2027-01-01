@@ -46,8 +46,24 @@ try{
  console.log('Installed '+manifest.files.length+' exact files');denied=true;const after=hits.length;
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});console.log('Offline network set');
  async function enter(){await evalNow('window.launch();true');console.log('iframe launched');await wait(async()=>((await names())||[]).some(x=>/^Enter game/.test(x)));console.log('entry choices ready');assert(await game('new URLSearchParams(w.location.search).get("switch")==="1"'));await evalNow('document.querySelector("#game").focus();true');await choose(/^Enter game/);console.log('Enter game selected');await wait(()=>game('w.civ2SwitchDialog?.title==="OpenCiv2"'));await wait(async()=>((await names())||[]).some(x=>/^Quick Play/.test(x)))}
- async function settle(){for(let n=0;n<14;n++){await wait(async()=>await game(ready)||!!await game('w.civ2SwitchDialog'));if(await game(ready))return;const d=await game('w.civ2SwitchDialog');if(d.choices.some(c=>c.label==='Continue'))await choose(/^Continue$/);else if(/Which discovery should/i.test(d.title)){const name=d.choices.find(c=>c.index>=0&&c.index<10000).label;await choose({test:x=>x===name})}else throw Error('unexpected '+d.title);await sleep(300)}throw Error('did not reach real turn')}
- await enter();console.log('native menu ready');await choose(/^Quick Play/);console.log('Quick Play selected');await wait(()=>game('/^How It All Began/.test(w.civ2SwitchDialog?.title||"")'));await settle();console.log('first turn ready');const first=await game('w.civ2SwitchState.turn'),leader=await game('w.civ2SwitchLeader');
+ // The host publishes a dialog before the 100 ms switch refresh. In particular
+ // the end of Quick Play can expose the native intro while the rendered menu
+ // still says Repeat details/Stop. Wait for the scanner to actually show the
+ // native dialog before moving the physical-switch focus.
+ async function settle(){for(let n=0;n<14;n++){
+   await wait(async()=>await game(ready)||!!await game('w.civ2SwitchDialog'));
+   if(await game(ready))return;
+   const d=await game('w.civ2SwitchDialog');if(!d)continue;
+   let label;
+   if(d.choices.some(c=>c.label==='Continue'))label='Continue';
+   else if(/Which discovery should/i.test(d.title))label=d.choices.find(c=>c.index>=0&&c.index<10000).label;
+   else throw Error('unexpected '+d.title);
+   await wait(()=>game('w.civ2SwitchDialog?.id!=='+JSON.stringify(d.id)+' || (w.document.querySelector("#sw-heading")?.textContent!=="Quick Play" && [...w.document.querySelectorAll("#switch-choices button")].some(b=>'+JSON.stringify(d.choices.map(c=>c.label))+'.includes(b.textContent)))'));
+   if(await game('w.civ2SwitchDialog?.id')!==d.id)continue;
+   await choose({test:x=>x===label});
+   await wait(()=>game('w.civ2SwitchDialog?.id!=='+JSON.stringify(d.id)));
+ }throw Error('did not reach real turn')}
+ await enter();console.log('native menu ready');await choose(/^Quick Play/);console.log('Quick Play selected');await wait(()=>game('/^How It All Began/.test(w.civ2SwitchDialog?.title||"") && w.document.querySelector("#sw-heading")?.textContent!=="Quick Play"'));await settle();console.log('first turn ready');const first=await game('w.civ2SwitchState.turn'),leader=await game('w.civ2SwitchLeader');
  await choose(/^End turn now$/);await choose(/^End turn now —/);await settle();await wait(()=>game('w.civ2SwitchState.turn>'+first));const turn=await game('w.civ2SwitchState.turn');console.log('next turn',turn);
  await choose(/^Menu…$/);await choose(/^Save game$/);await wait(()=>game('w.civ2SwitchDialog?.choices.some(c=>/^Save as /.test(c.label))'));
  const save=await game('w.civ2SwitchDialog.choices.find(c=>/^Save as /.test(c.label)).label'),name=save.replace(/^Save as /,'').split(/[\\/]/).pop();
