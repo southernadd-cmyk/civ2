@@ -1,8 +1,9 @@
 // The browser host's logic under node (no browser): keys, the wheel, the
 // desktop's scale, pixels, the WASI file system, .zip reading and writing, the player's saves.
 //   tools/toolchain/node/bin/node src/web/test/unit.mjs
-import {download, DownloadError, readJson, none, WAITS} from '../download.js';
+import {download, DownloadError, readJson, none, WAITS, artRanges, readArtRange, readRangeManifest} from '../download.js';
 import assert from 'node:assert/strict';
+import {existsSync, readFileSync} from 'node:fs';
 import {typedText, vkOf, Wheel, desktopScale, argbToRgba, smallScreen, smallDesktop, switchCrop, switchDesktopFor, makeSwitchSnapshot, matchesSwitchCommand} from '../host.js';
 import {MemFS, makeWasi, normalize} from '../wasi.js';
 import {unzip, unzipBlob, zip as makeZip, crc32} from '../zip.js';
@@ -27,6 +28,76 @@ import {hubProfile, recordName} from '../profile.js';
         r=await run({status:429,headers:{'Retry-After':'8'}},{});assert.equal(r.waits[0],8000);
         r=await run({status:429,headers:{'Retry-After':'600'}},{});assert.equal(r.waits[0],10000);
     }finally{globalThis.fetch=real;}
+}
+// Start-art ranges never span an unwanted file or exceed the cap (a large
+// singleton remains an individual fetch). Their offsets match the art index.
+{
+    const index=[['a',2],['b',3],['not-needed',4],['c',4],['d',3],['e',10],['f',1],['g',1]];
+    const {groups,total}=artRanges(index,new Set(['a','b','c','d','e','f','g']),6);
+    assert.equal(total,28);
+    assert.deepEqual(groups.map(g=>[g.start,g.end,g.files.map(f=>f.path)]),[
+        [0,5,['a','b']], [9,13,['c']], [13,16,['d']], [16,26,['e']], [26,28,['f','g']]
+    ]);
+    assert.deepEqual(groups[0].files,[{path:'a',start:0,size:2},{path:'b',start:2,size:3}]);
+    const real=globalThis.fetch;
+    const digest=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]
+        .map(b=>b.toString(16).padStart(2,'0')).join('');
+    const data=new Uint8Array([1,2,3,4]), hash=await digest(data);
+    const fingerprint=await digest(new TextEncoder().encode(JSON.stringify(index)));
+    try {
+        globalThis.fetch=async(url,opts)=>{
+            assert.equal(url,'hd/art.bin');assert.equal(opts.headers.Range,'bytes=9-12');
+            return new Response(data,{status:206,headers:{'Content-Range':'bytes 9-12/28'}});
+        };
+        assert.deepEqual(await readArtRange(9,13,28,hash),data);
+        for(const [status,range,body] of [
+            [200,null,[1,2,3,4]],
+            [206,'bytes 9-12/99',[1,2,3,4]],
+            [206,'bytes 8-11/28',[1,2,3,4]],
+            [206,'bytes 9-12/28',[1,2]],
+            [206,'bytes 9-12/28',[4,3,2,1]],
+            [416,null,[]]
+        ]){
+            globalThis.fetch=async()=>new Response(new Uint8Array(body),{
+                status,headers:range?{'Content-Range':range}:{}});
+            assert.equal(await readArtRange(9,13,28,hash),null);
+        }
+        globalThis.fetch=async()=>{throw Error('offline');};
+        assert.equal(await readArtRange(9,13,28,hash),null);
+        assert.equal(await readArtRange(9,13,28,null),null);
+        const valid={index:fingerprint,ranges:[[9,13,hash]]};
+        globalThis.fetch=async()=>new Response(JSON.stringify(valid));
+        assert.deepEqual(await readRangeManifest(index),new Map([['9:13',hash]]));
+        for(const manifest of [{...valid,index:hash},{...valid,ranges:[[9,13,'invalid']]},
+            {...valid,ranges:[[9,13,hash],[9,13,hash]]},null]){
+            globalThis.fetch=async()=>new Response(JSON.stringify(manifest));
+            assert.equal(await readRangeManifest(index),null);
+        }
+        globalThis.fetch=async()=>new Response(null,{status:404});
+        assert.equal(await readRangeManifest(index),null);
+    } finally {globalThis.fetch=real;}
+}
+// CI runs these tests after the web build. Verify the actual generated
+// sidecar against the published index and exact art.bin slices, independently
+// of the Python grouping implementation; source-only unit runs omit it.
+{
+    const built = (name) => new URL('../../../build/web/hd/' + name, import.meta.url);
+    if (existsSync(built('index.json')) && existsSync(built('art.bin'))) {
+        const index = JSON.parse(readFileSync(built('index.json'), 'utf8'));
+        const pack = readFileSync(built('art.bin'));
+        const manifest = JSON.parse(readFileSync(built('start-ranges.json'), 'utf8'));
+        const listed = new Set(JSON.parse(readFileSync(new URL('../art-start.json', import.meta.url), 'utf8')));
+        const wanted = new Set(index.filter(([path]) => listed.has(path) || /\.txt$/i.test(path)).map(([path]) => path));
+        const {groups,total} = artRanges(index, wanted);
+        const digest = async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+            .map(b=>b.toString(16).padStart(2,'0')).join('');
+        assert.equal(pack.length,total);
+        assert.equal(manifest.index,await digest(new TextEncoder().encode(JSON.stringify(index))));
+        const expected=[];
+        for(const g of groups.filter(g=>g.files.length>1))
+            expected.push([g.start,g.end,await digest(pack.subarray(g.start,g.end))]);
+        assert.deepEqual(manifest.ranges,expected);
+    }
 }
 // Whose saves these are: the hub's player's own, the page's own, or nobody's
 {

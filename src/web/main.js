@@ -10,7 +10,7 @@ installSwitch();
 import {openStore} from './store.js';
 import {getSetting, setSetting} from './profile.js';
 import {unzip, unzipBlob} from './zip.js';
-import {download, DownloadError, readJson, readBytes, readGz, none} from './download.js';
+import {download, DownloadError, readJson, readBytes, readGz, none, artRanges, readArtRange, readRangeManifest} from './download.js';
 import {exportSaves, importSaves} from './saves.js';
 import {findDisc} from './setup_run.js';
 import {hdWanted, hasOriginalPictures, iniGet, iniSet} from './options.js';
@@ -655,21 +655,45 @@ const siteBytes = (url, counted = true) => once(url, (u) => download(u, readByte
 // (artBackground), after which artIdle
 const siteArt = () => once('hd/index.json', () => mark('hd', download('hd/index.json', readJson).then(async (index) => {
     const start = new Set(await artStartList());
-    // (each on a first start's bar: loads)
-    const eager = await Promise.all(index.filter(([path]) => artEager(path) || start.has(path)).map(([path]) => {
+    // Keep the existing per-file progress and cache. Only the initial
+    // contiguous misses can use the audited art pack; singletons and all
+    // later lazy requests still use their own URLs.
+    const paths = index.filter(([path]) => artEager(path) || start.has(path)).map(([path]) => path);
+    for (const path of paths)
         loads.files.set('hd/f/' + path, false);
+    loadsMoved();
+    const {groups, total} = artRanges(index, new Set(paths.filter((path) => !artGot.has(path))));
+    const collect = (group) => manifest.then((hashes) => readArtRange(group.start, group.end, total, hashes?.get(group.start + ':' + group.end))).then((bytes) => {
+        if (!bytes)
+            return false;
+        for (const {path, start, size} of group.files)
+            artGot.set(path, Promise.resolve(bytes.slice(start - group.start, start - group.start + size)));
+        return true;
+    });
+    // Probe one real range first. A host without range support must not
+    // start a separate full art.bin download for every group. Singletons
+    // load concurrently and each completed batch reports its own files.
+    const batches = groups.filter((group) => group.files.length > 1)
+        .sort((a, b) => (a.end - a.start) - (b.end - b.start)); // probe the smallest first
+    const manifest = batches.length ? readRangeManifest(index) : Promise.resolve(null);
+    const ready = new Map();
+    const probe = batches.length ? collect(batches[0]) : Promise.resolve(false);
+    for (const batch of batches) {
+        const done = batch === batches[0] ? probe : probe.then((ok) => ok ? collect(batch) : false);
+        for (const {path} of batch.files)
+            ready.set(path, done);
+    }
+    const eager = await Promise.all(paths.map((path) => (ready.get(path) || Promise.resolve())
+        .then(() => artFetch(path, 'high', false)).then((b) => {
+        loads.files.set('hd/f/' + path, true);
+        loads.bytes += b.byteLength;
         loadsMoved();
-        return artFetch(path, 'high', false).then((b) => {
-            loads.files.set('hd/f/' + path, true);
-            loads.bytes += b.byteLength;
-            loadsMoved();
-            return [path, b];
-        }, (e) => {
-            loads.files.delete('hd/f/' + path);
-            loadsMoved();
-            throw e;
-        });
-    }));
+        return [path, b];
+    }, (e) => {
+        loads.files.delete('hd/f/' + path);
+        loadsMoved();
+        throw e;
+    })));
     artFrameP.then(() => artBackground(index)).then(artIdleResolve);
     return {index, eager};
 })));
