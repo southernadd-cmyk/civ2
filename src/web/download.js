@@ -42,6 +42,20 @@ export async function download(url, read, options = {}, sleep = (ms) => new Prom
         await sleep(Math.max(after, WAITS[n] * (0.75 + Math.random() / 2)));
     }
 }
+// The explicit Hub snapshot uses only its verified, independent files.
+// Keep online requests and URLs exactly as before.
+export const offlineSnapshot = () => new URLSearchParams(globalThis.location?.search || '').get('hubOffline') === '1';
+// Commas in crop names are intentionally not permitted by the Hub path
+// validator. Exact aliases under a distinct directory avoid relaxing it.
+export const artAssetURL = (path, offline = offlineSnapshot()) => {
+    const alias = offline && path.includes(',');
+    return (alias ? 'hd/offline-art/' : 'hd/f/') + (alias ? path.replaceAll(',', '_comma_') : path).split('/').map(encodeURIComponent).join('/');
+};
+export const gzipAssetURL = (url, offline = offlineSnapshot()) => offline ? url + '.bin' : url;
+export const aaFontAsset = (name, offline = offlineSnapshot()) => ({
+    url: 'data/fonts_aa/' + name + (offline ? '.bin' : ''),
+    read: offline ? readGz : readBytes
+});
 export const readJson = (r) => r.json();
 export const readBytes = async (r) => new Uint8Array(await r.arrayBuffer());
 export const readGz = async (r) =>

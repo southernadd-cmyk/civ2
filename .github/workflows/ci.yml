@@ -198,6 +198,12 @@ jobs:
         run: tools/toolchain/node/bin/node src/web/test/switch-downloads.mjs
       - name: Switch edition keyboard-only browser acceptance
         run: tools/toolchain/node/bin/node src/web/test/switch-browser.mjs
+      - name: Verify explicit offline snapshot
+        run: python3 tools/build_offline.py build/web
+      - name: Offline aliases and local speech
+        run: tools/toolchain/node/bin/node src/web/test/offline-unit.mjs
+      - name: Real engine disconnected offline startup and save
+        run: tools/toolchain/node/bin/node src/web/test/offline-browser.mjs
       # (Phase 8: played for many turns by switch only, wandering through every
       # menu: a desktop window, a phone upright with speech, automatic
       # scanning, a frame as in the hub, and a small phone; side by side)

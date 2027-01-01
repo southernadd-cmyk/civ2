@@ -231,6 +231,11 @@ jobs:
           print('%d files checked: none of the original game; %d in hd/art.bin' % (count, len(art)))
           PY
           du -sh build/web
+      # Only after the unchanged original-data exclusion audit above. The
+      # snapshot selects independent art, exact aliases, and lossless fonts;
+      # the ordinary online stage remains unchanged.
+      - name: Create verified Hub offline snapshot
+        run: python3 tools/build_offline.py build/web
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/web

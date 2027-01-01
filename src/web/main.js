@@ -10,7 +10,7 @@ installSwitch();
 import {openStore} from './store.js';
 import {getSetting, setSetting} from './profile.js';
 import {unzip, unzipBlob} from './zip.js';
-import {download, DownloadError, readJson, readBytes, readGz, none, artRanges, readArtRange, readRangeManifest} from './download.js';
+import {download, DownloadError, readJson, readBytes, readGz, none, artRanges, readArtRange, readRangeManifest, offlineSnapshot, gzipAssetURL, aaFontAsset, artAssetURL} from './download.js';
 import {exportSaves, importSaves} from './saves.js';
 import {findDisc} from './setup_run.js';
 import {hdWanted, hasOriginalPictures, iniGet, iniSet} from './options.js';
@@ -347,7 +347,7 @@ async function zipFiles(file) {
     return unzipBlob(file);
 }
 
-const fetchGz = (url) => download(url, readGz);
+const fetchGz = (url) => download(gzipAssetURL(url), readGz);
 
 function messageBox(icon, title, text, labels, ids, enter, escape) {
     return new Promise((resolve) => {
@@ -533,7 +533,7 @@ const artEager = (path) => /\.txt$/i.test(path);
 // a path the site's art lacks is left out), fetched together while the
 // start screen is shown, before the game would ask for them one by one
 const artStartList = () => download('art-start.json', readJson).catch(() => []);
-const artUrl = (path) => 'hd/f/' + path.split('/').map(encodeURIComponent).join('/');
+const artUrl = artAssetURL;
 const artGot = new Map();       // path -> promise of its bytes
 // window.civ2ArtDemand: the pictures the game asked for before they had
 // come, in order, with when (tests: what a start waits for)
@@ -662,7 +662,10 @@ const siteArt = () => once('hd/index.json', () => mark('hd', download('hd/index.
     for (const path of paths)
         loads.files.set('hd/f/' + path, false);
     loadsMoved();
-    const {groups, total} = artRanges(index, new Set(paths.filter((path) => !artGot.has(path))));
+    // The offline manifest stores only independent, hash-verified pictures;
+    // it excludes the redundant full pack. Online range grouping is unchanged.
+    const {groups, total} = offlineSnapshot() ? {groups: [], total: 0} :
+        artRanges(index, new Set(paths.filter((path) => !artGot.has(path))));
     const collect = (group) => manifest.then((hashes) => readArtRange(group.start, group.end, total, hashes?.get(group.start + ':' + group.end))).then((bytes) => {
         if (!bytes)
             return false;
@@ -798,7 +801,8 @@ const fontAaGot = new Map();
 function fontAa(name) {
     let p = fontAaGot.get(name);
     if (!p) {
-        p = download('data/fonts_aa/' + name, readBytes);
+        const asset = aaFontAsset(name);
+        p = download(asset.url, asset.read);
         fontAaGot.set(name, p);
         p.catch(() => fontAaGot.delete(name));
     }
@@ -835,7 +839,7 @@ function preload(store) {
 
 // The site's copy of the game, or null: {core: {size, files}, files: [[path, size]]}
 let siteGameP = null;
-const siteGame = () => siteGameP || (siteGameP = fetch('game/index.json', {cache: 'no-cache'})
+const siteGame = () => offlineSnapshot() ? Promise.resolve(null) : siteGameP || (siteGameP = fetch('game/index.json', {cache: 'no-cache'})
     .then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
 // A first visit to such a site: its copy kept in this browser, without

@@ -502,7 +502,8 @@ export async function installSwitch() {
     const currentPrefs=()=>({...defaults,...manager.getSettings(),...voice.getSettings()});
     let p=currentPrefs(),choices=[],signature='',hl={index:-1,parked:false,braked:false};
     manager.subscribe(()=>{p=currentPrefs();});voice.onSettingsChange(()=>{p=currentPrefs();});
-    const voiceName=()=>voice.getVoiceDisplayName(voice.getCurrentVoice());
+    const offlineSpeechNote=()=>!voice.isOffline()?'':voice.getOfflineVoice()?'Offline: device voice. Saved voice unchanged.':'Offline speech unavailable. Text remains available.';
+    const voiceName=()=>voice.isOffline()?(voice.getOfflineVoice()?voice.getVoiceDisplayName(voice.getOfflineVoice()):'Unavailable offline'):voice.getVoiceDisplayName(voice.getCurrentVoice());
     let settingsPage='',settingsReturn='orders',helpPage=-1,helpReturn='orders',practiceState='start';
     document.documentElement.classList.add('switch-edition');
     const panel=document.createElement('aside');panel.id='switch-panel';panel.setAttribute('aria-label','Switch controls');
@@ -548,7 +549,7 @@ export async function installSwitch() {
     }
     let settingsViewKey='';
     function renderSettingsView(active,save,confirm){
-        const k=JSON.stringify([active,save,confirm,p,standalone]);if(k===settingsViewKey)return;settingsViewKey=k;
+        const k=JSON.stringify([active,save,confirm,p,standalone,offlineSpeechNote(),voiceName()]);if(k===settingsViewKey)return;settingsViewKey=k;
         settingsView.replaceChildren();
         const add=(tag,t,par=settingsView,cls='')=>{const n=document.createElement(tag);n.textContent=t;n.className=cls;par.append(n);return n;};
         add('header',save?'ROYAL ARCHIVE':'ACCESSIBILITY');
@@ -559,7 +560,7 @@ export async function installSwitch() {
             for(const [title,desc] of [['Save','Keep your current empire'],['Load','Resume a saved world']]){const item=add('div','',g,'sw-setting-card');add('strong',title,item);add('small',desc,item);}
             add('footer','Saved games are stored in this browser. Use the launch screen to export backups.');
         }else{
-            add('p',standalone?'Settings are saved on this device.':'Settings are inherited from your game hub.');
+            add('p',[standalone?'Settings are saved on this device.':'Settings are inherited from your game hub.',offlineSpeechNote()].filter(Boolean).join(' '));
             const g=add('div','',settingsView,'sw-settings-grid');
             for(const [label,value] of [['Scanning',p.autoScan?'Automatic':'Manual'],['Interval',secondsLabel(p.scanInterval)],['Speech',p.ttsEnabled?'On':'Off'],['Speech wait',p.waitForSpeech?'On':'Off'],['Parking',p.parking],['Scan pause (optional second switch)',p.spaceBrake?'On':'Off'],['Voice',voiceName()],['Pitch',String(p.pitch)]]){
                 const item=add('div','',g,'sw-setting-card');add('strong',value,item);add('small',label,item);
@@ -1362,6 +1363,8 @@ gap:clamp(6px,1.1vh,14px);font:clamp(16px,1.7vw,26px)/1.2 system-ui,sans-serif;o
         const titles={orders:'Command council','unit-actions':'Unit orders',management:'Empire management',briefing:'Turn briefing',move:'Choose direction',target:'Choose a tile','confirm-order':'Confirm order','confirm-end-turn':'End turn now',view:'Zoom and map view','map-browse':'Explore map',inspect:'Explore terrain',cities:'Your cities','city-detail':'City council','city-tiles':'Worked tiles','city-people':'Citizens','city-buildings':'Buildings','city-units':'Units',production:'City production',research:'Research',empire:'Empire advisors','save-load':'Save & load','confirm-load':'Confirm load','confirm-found':'Found a city','confirm-economy':'Confirm decision',reports:'Reports'};
         heading.textContent=d?'Message':quick&&!globalMenu?'Quick Play':nativeDialog&&picker?(numberField(nativeDialog.edits?.[picker.field])?'Type a number':'Type a name'):nativeDialog?dialogHeading(nativeDialog):gameWindow?(gameWindow.kind===2?'Tax rates':gameWindow.kind===3?'Throne room':gameWindow.kind===4?'Civilopedia':gameWindow.kind===5?'Spaceship':gameWindow.kind===6?'Scene':'Report'):helpActive?'Field guide':settingsPage?'Accessibility settings':launch?(window.civ2StartFailed?'The game did not start':'Begin your civilisation'):globalMenu?(globalMenu==='menu'?'Menu':globalMenu==='game-options'?'Game options':'Leave switch mode'):!state||state.phase==='busy'?'Please wait':titles[menu]||'Command council';
         detail.textContent=d?(d.querySelector('#dialog-text,.dialog-text')?.textContent||'Choose a response'):quick&&!globalMenu?quickDetails():nativeDialog&&picker?'So far: '+(picker.text||'empty'):nativeDialog?dialogText(nativeDialog):gameWindow?(gameWindow.kind===4?(gameWindow.report%10===0?gameWindow.controls.filter(c=>c.kind===9).length+' entries':PEDIA_PAGES[gameWindow.report%10]):gameWindow.kind===3?(THRONE_STAGES[gameWindow.report]||''):gameWindow.kind===2&&gameWindow.rates?ratesSummary(gameWindow.rates):gameWindow.kind===6?sceneText(gameWindow):reportLines(gameWindow.texts).slice(0,2).join(' · ')):helpActive?'Lesson '+(helpPage+1)+' of '+tutorialLessons.length:settingsPage?(standalone?'Choose a setting to change it':'Preferences are controlled by your hub'):saveActive?'Save or restore your progress':launch?(window.civ2StartFailed?START_FAILED[window.civ2StartFailed]||START_FAILED.other:profile.mode==='invalid'?'This player could not be found, so games will not be kept. Open the game from the hub to keep them.':'Start a new world or continue a saved game. Every choice can be spoken. '):menu==='briefing'&&state?turnBriefingSummary(empire,state.turn):empireActive?'Review your civilization and economic allocations':researchActive?'Discover new technologies and manage research':cityActive?(menu==='cities'?'Choose a settlement':'Manage resources and production'):menu==='map-browse'?'Map focus '+((window.civ2SwitchFocus||state?.unit)?.x??'?')+', '+((window.civ2SwitchFocus||state?.unit)?.y??'?')+'. Pan only; this does not move a unit.':health?healthLabel(health)+(state?.unit?' • Tile '+state.unit.x+', '+state.unit.y:''):globalMenu?'Music, settings, help, saving and leaving':(!state||state.phase==='busy')?(window.civ2SwitchTurn&&!window.civ2SwitchTurn.human?'Other civilizations are taking their turns':'The game is working'):empire?empire.name+' • '+Math.abs(empire.year)+(empire.year<0?' BC':' AD')+' • '+empire.gold+' gold':'Waiting for the game engine';
+        if(launch&&!window.civ2StartFailed&&profile.mode!=='invalid'&&voice.isOffline())
+            detail.textContent='Start or continue your game. '+offlineSpeechNote();
         footer.textContent=(p.autoScan?(p.spaceBrake?'Pause switch: pause/resume • Select switch: choose':'Wait for highlight • Press your switch to choose'):'Next switch: move • Select switch: choose')+(pages>1?' • Page '+(displayPage+1)+' / '+pages:'');
         key=contextKey+':display:'+displayPage+':'+capacity;
         // (the game's state moved on behind the same screen, for the same unit

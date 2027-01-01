@@ -73,6 +73,30 @@ game's picture, and a later visit's first frame within 6 s of the key, the art f
 Your copy of the original is chosen in the game: Settings, Classic graphics ticked, *Find the
 original files...* (below).
 
+## Explicit Switch Game Hub offline play
+
+The public build is created without `GAME=1` and the Pages audit of that
+complete stage rejects any original game files. Only after that audit, the
+Hub's game-scoped offline manifest is generated. This is the same public
+OpenCiv2 HD build, not a copy of an installed Civilization II. Its own
+replacement music, other assets, source notices and languages stay the same.
+
+The snapshot contains only individual HD pictures, not the duplicate
+`hd/art.bin`; offline reads therefore skip range grouping. Comma-bearing
+crop filenames and existing gzip resources have exact byte aliases that
+fit the Hub's deliberately strict path validator. Antialiased glyphs are
+stored in losslessly compressed per-face aliases and decompressed only on
+the existing lazy request, with every decoded byte verified at build
+time. Online paths, range grouping, font reads and the native build remain
+unchanged. No original CD data or saves are included in the snapshot.
+
+A pinned Hub offline entry always opens Switch Edition, including after
+a cold reopen when the stored catalogue record lacks an optional launch
+query. Choice speech uses a local device voice where available; otherwise
+the visible note explains that text remains and scanning does not wait
+for an unavailable voice. The player's saved voice preferences are not
+overwritten. Multiplayer network connections remain online-only.
+
 ## Phones and tablets
 
 On a touch screen whose page is under 800x600 CSS pixels (a phone either way up, a tablet held
