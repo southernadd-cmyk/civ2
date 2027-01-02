@@ -24,6 +24,16 @@
 
 <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
 <script>
+// The Hub's stored offline record holds its verified entry URL; unlike the
+// live catalogue it need not carry the optional switch launch query. An
+// explicit pinned Hub offline launch is always the Switch Edition.
+{
+    const url = new URL(location.href);
+    if (url.searchParams.get('hubOffline') === '1' && url.searchParams.get('switch') !== '1') {
+        url.searchParams.set('switch', '1');
+        history.replaceState(history.state, '', url);
+    }
+}
 // The switch edition's shared scanner (src/web/switch.js), fetched at once,
 // in parallel and ahead of the game's own downloads, run in order
 if (new URLSearchParams(location.search).get('switch') === '1')

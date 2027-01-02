@@ -11,6 +11,6 @@ The page loads them only in the switch edition (`?switch=1`), from `src/web/swit
 | choice-scan.js | 4bf8dc9f86b083d1a1123675bbd34dc7644c6940 | Unmodified |
 | choice-scan-adapter.js | b736a81d206a3423ff47da9d578a3cfc7cf2c6a3 | Unmodified |
 | scan-manager.js | 8b6cc36d19386b40a0442ac2e72fe529301000c7 | Unmodified |
-| voice-manager.js | 5b2afea16d8a647917613a8a49af4f3599a597ce | Merlin's copy. Upstream is bc298f7f…; this copy adds the hub's speech bridge (`SwitchHubSpeech`), so speech inside the hub goes through the hub's own voice |
+| voice-manager.js | 9da861eccdc325bfa3fcb66f010c22167cda544b | Merlin's copy. Upstream is bc298f7f…; this copy adds the hub's speech bridge and local-only offline speech, with no changes to the saved voice |
 
 Update them only by copying newer versions from the same source. Keep the blob table current.
